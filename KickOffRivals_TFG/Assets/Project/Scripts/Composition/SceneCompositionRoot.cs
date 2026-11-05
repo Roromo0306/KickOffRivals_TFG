@@ -12,6 +12,8 @@ namespace KickOffRivals.Composition
         [SerializeField] private MatchHudView matchHudView;
         [SerializeField] private ResultsView resultsView;
 
+        [SerializeField] private MatchSceneInstaller matchSceneInstaller;
+
         private bool _initialized;
 
         public void Initialize(INavigationService navigation, IMatchService matchService)
@@ -41,6 +43,13 @@ namespace KickOffRivals.Composition
 
             if (matchHudView != null)
             {
+                if(matchSceneInstaller == null)
+                {
+                    Debug.LogError("Asigna MatchSceneInstaller en la escena Match");
+                    return;
+                }
+                matchSceneInstaller.Initialize(matchService);
+
                 matchHudView.Bind(new MatchHudViewModel(matchService, navigation));
             }
 

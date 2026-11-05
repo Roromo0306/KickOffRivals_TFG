@@ -22,8 +22,7 @@ namespace KickOffRivals.Application.Services
         {
             if (CurrentMatch != null)
             {
-                throw new InvalidOperationException(
-                    "Ya hay una partida activa.");
+                throw new InvalidOperationException("Ya hay una partida activa.");
             }
 
             var homePlayers = new List<PlayerModel>();
@@ -31,31 +30,16 @@ namespace KickOffRivals.Application.Services
 
             for (int i = 0; i < _rules.PlayersPerTeam; i++)
             {
-                homePlayers.Add(
-                    new PlayerModel(
-                        i + 1,
-                        TeamSide.Home));
+                homePlayers.Add(new PlayerModel(i + 1,TeamSide.Home));
 
-                awayPlayers.Add(
-                    new PlayerModel(
-                        i + 1 + _rules.PlayersPerTeam,
-                        TeamSide.Away));
+                awayPlayers.Add(new PlayerModel(i + 1 + _rules.PlayersPerTeam, TeamSide.Away));
             }
 
-            var home = new TeamModel(
-                TeamSide.Home,
-                homePlayers,
-                _rules.PlayersPerTeam);
+            var home = new TeamModel(TeamSide.Home,homePlayers,_rules.PlayersPerTeam);
 
-            var away = new TeamModel(
-                TeamSide.Away,
-                awayPlayers,
-                _rules.PlayersPerTeam);
+            var away = new TeamModel(TeamSide.Away,awayPlayers,_rules.PlayersPerTeam);
 
-            CurrentMatch = new MatchModel(
-                home,
-                away,
-                new BallModel());
+            CurrentMatch = new MatchModel(home,away,new BallModel());
 
             LastResult = null;
         }
@@ -64,8 +48,7 @@ namespace KickOffRivals.Application.Services
         {
             if (CurrentMatch == null)
             {
-                throw new InvalidOperationException(
-                    "No hay una partida activa.");
+                throw new InvalidOperationException("No hay una partida activa.");
             }
 
             LastResult = CurrentMatch.CreateResult();
