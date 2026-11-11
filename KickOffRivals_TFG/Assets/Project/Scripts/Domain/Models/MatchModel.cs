@@ -12,6 +12,10 @@ namespace KickOffRivals.Domain.Models
         public int HomeGoals { get; private set; }
         public int AwayGoals { get; private set; }
 
+        private bool _goalRegisteredThisKickoff;
+
+        public event Action ScoreChanged;
+
         public MatchModel(TeamModel home, TeamModel away, BallModel ball)
         {
             Home = home ?? throw new ArgumentNullException(nameof(home));
@@ -27,7 +31,11 @@ namespace KickOffRivals.Domain.Models
 
             foreach(var player in home.Players)
             {
-                ids.Add(player.Id);
+                if (!ids.Add(player.Id))
+                {
+                    throw new ArgumentException("Hay IDs de jugadores repetidos entre los equipos");
+
+                }
             }
 
             foreach(var player in away.Players)
@@ -58,6 +66,38 @@ namespace KickOffRivals.Domain.Models
             }
 
             return false;
+        }
+
+        public bool TryAddGoal(TeamSide scoringTeam)
+        {
+            if (_goalRegisteredThisKickoff)
+            {
+                return false;
+            }
+
+            if(scoringTeam == TeamSide.Home)
+            {
+                HomeGoals++;
+            }
+            else if(scoringTeam == TeamSide.Away)
+            {
+                AwayGoals++;
+            }
+            else
+            {
+                return false;
+            }
+
+            _goalRegisteredThisKickoff = true;
+            ScoreChanged?.Invoke();
+
+            return true;
+        }
+
+        public void ResetforKickoff()
+        {
+            Ball.Release();
+            _goalRegisteredThisKickoff = false; 
         }
 
         public MatchResult CreateResult()

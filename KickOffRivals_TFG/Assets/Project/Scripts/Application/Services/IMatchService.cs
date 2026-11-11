@@ -9,5 +9,8 @@ namespace KickOffRivals.Application.Services
 
         void StartMatch();
         void FinishMatch();
+
+        bool TryRegisterGoal(TeamSide scoringTeam);
+        void ResetAfterGoal();
     }
 }

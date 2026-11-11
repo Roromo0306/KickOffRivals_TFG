@@ -25,6 +25,19 @@ namespace KickOffRivals.Application.Services
             return true;
         }
 
+        public bool TryReleaseFrom(int playerId)
+        {
+            var match = _matchService.CurrentMatch;
+
+            if(match == null || match.Ball.OwnerPlayerId != playerId)
+            {
+                return false;
+            }
+
+            match.Ball.Release();
+            return true;
+        }
+
         public void ReleaseBall()
         {
             var match = _matchService.CurrentMatch;

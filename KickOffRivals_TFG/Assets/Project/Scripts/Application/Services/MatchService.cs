@@ -15,7 +15,7 @@ namespace KickOffRivals.Application.Services
         public MatchService(MatchRules rules)
         {
             _rules = rules ??
-                throw new ArgumentNullException(nameof(rules));
+            throw new ArgumentNullException(nameof(rules));
         }
 
         public void StartMatch()
@@ -42,6 +42,21 @@ namespace KickOffRivals.Application.Services
             CurrentMatch = new MatchModel(home,away,new BallModel());
 
             LastResult = null;
+        }
+
+        public bool TryRegisterGoal(TeamSide scoringTeam)
+        {
+            if(CurrentMatch == null)
+            {
+                return false;
+            }
+
+            return CurrentMatch.TryAddGoal(scoringTeam);
+        }
+
+        public void ResetAfterGoal()
+        {
+            CurrentMatch?.ResetforKickoff();
         }
 
         public void FinishMatch()
