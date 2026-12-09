@@ -1053,9 +1053,10 @@ MonoBehaviour:
   ballParent: {fileID: 1153906755}
   leftGoalTrigger: {fileID: 1262036406}
   rightGoalTrigger: {fileID: 1535755814}
-  passSpeed: 15
-  shotSpeed: 22
+  passSpeed: 8
+  shotSpeed: 13
   pickupRadius: 1.25
+  maxPickupHeight: 0.75
   goalResetSeconds: 1
 --- !u!1 &854985066
 GameObject:

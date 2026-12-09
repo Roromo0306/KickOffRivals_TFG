@@ -93,7 +93,7 @@ SphereCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 9083295329874723710}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 13400000, guid: e82aa018c76c6884891f9d8a7e4de495, type: 2}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0

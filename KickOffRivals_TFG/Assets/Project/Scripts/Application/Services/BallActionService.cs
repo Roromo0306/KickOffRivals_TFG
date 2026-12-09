@@ -1,3 +1,4 @@
+
 using System;
 using KickOffRivals.Domain.Models;
 
@@ -10,81 +11,170 @@ namespace KickOffRivals.Application.Services
         private readonly float _passSpeed;
         private readonly float _shotSpeed;
 
-        public BallActionService(IMatchService match, IBallService ball, float passSpeed, float shotSpeed)
+        public BallActionService(
+            IMatchService match,
+            IBallService ball,
+            float passSpeed,
+            float shotSpeed)
         {
-            _match = match ?? throw new ArgumentNullException(nameof(match));
-            _ball = ball ?? throw new ArgumentNullException(nameof(ball));
+            _match = match ??
+                throw new ArgumentNullException(nameof(match));
+
+            _ball = ball ??
+                throw new ArgumentNullException(nameof(ball));
+
+            if (!IsValidSpeed(passSpeed) ||
+                !IsValidSpeed(shotSpeed))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(passSpeed));
+            }
 
             _passSpeed = passSpeed;
             _shotSpeed = shotSpeed;
         }
 
-        public bool TryPass(int passerId, int targetId, FieldPosition origin, FieldPosition target, out BallKick kick)
+        // NUEVO: pasar en la dirección del jugador.
+        public bool TryPass(
+            int passerId,
+            float directionX,
+            float directionZ,
+            out BallKick kick)
         {
             kick = default;
+
             var match = _match.CurrentMatch;
 
-            if (match == null || match.Ball.OwnerPlayerId != passerId || passerId == targetId)
+            if (match == null ||
+                match.Ball.OwnerPlayerId != passerId ||
+                !TryGetSide(match, passerId, out _) ||
+                !IsValidDirection(directionX, directionZ))
             {
                 return false;
             }
-
-            if (!TryGetSide(match, passerId, out TeamSide passerSide) || !TryGetSide(match, targetId, out TeamSide targetSide) || passerSide != targetSide)
-            {
-                return false;
-            }
-
-
-            float dx = target.X - origin.X;
-            float dz = target.Z - origin.Z;
-
-            if (dx * dx + dz * dz < 0.01f)
-                return false;
 
             if (!_ball.TryReleaseFrom(passerId))
-            {
                 return false;
-            }
 
+            kick = new BallKick(
+                directionX,
+                directionZ,
+                _passSpeed);
 
-            kick = new BallKick(dx, dz, _passSpeed);
             return true;
         }
 
-        public bool TryShoot(int shooterId, FieldPosition origin, out BallKick kick)
+        // NUEVO: disparar en la dirección del jugador.
+        public bool TryShoot(
+            int shooterId,
+            float directionX,
+            float directionZ,
+            out BallKick kick)
         {
             kick = default;
 
             var match = _match.CurrentMatch;
 
-            if (match == null || match.Ball.OwnerPlayerId != shooterId || !TryGetSide(match, shooterId, out TeamSide side))
-            {
-                return false;
-            }
-
-
-            // Home ataca la portería derecha.
-            float goalX = side == TeamSide.Home ? 14.2f : -14.2f;
-
-            float dx = goalX - origin.X;
-            float dz = -origin.Z;
-
-            if (dx * dx + dz * dz < 0.01f)
+            if (match == null ||
+                match.Ball.OwnerPlayerId != shooterId ||
+                !TryGetSide(match, shooterId, out _) ||
+                !IsValidDirection(directionX, directionZ))
             {
                 return false;
             }
 
             if (!_ball.TryReleaseFrom(shooterId))
+                return false;
+
+            kick = new BallKick(
+                directionX,
+                directionZ,
+                _shotSpeed);
+
+            return true;
+        }
+
+        // Compatibilidad con los tests anteriores de W04.
+        // El gameplay nuevo no utiliza este método.
+        public bool TryPass(
+            int passerId,
+            int targetId,
+            FieldPosition origin,
+            FieldPosition target,
+            out BallKick kick)
+        {
+            kick = default;
+
+            var match = _match.CurrentMatch;
+
+            if (match == null ||
+                passerId == targetId ||
+                !TryGetSide(match, passerId, out TeamSide side) ||
+                !TryGetSide(match, targetId, out TeamSide targetSide) ||
+                side != targetSide)
             {
                 return false;
             }
 
-
-            kick = new BallKick(dx, dz, _shotSpeed);
-            return true;
+            return TryPass(
+                passerId,
+                target.X - origin.X,
+                target.Z - origin.Z,
+                out kick);
         }
 
-        private static bool TryGetSide(MatchModel match, int playerId, out TeamSide side)
+        // Compatibilidad con los tests anteriores de W04.
+        // El gameplay nuevo no utiliza este método.
+        public bool TryShoot(
+            int shooterId,
+            FieldPosition origin,
+            out BallKick kick)
+        {
+            kick = default;
+
+            var match = _match.CurrentMatch;
+
+            if (match == null ||
+                !TryGetSide(match, shooterId, out TeamSide side))
+            {
+                return false;
+            }
+
+            float goalX =
+                side == TeamSide.Home ? 14.2f : -14.2f;
+
+            return TryShoot(
+                shooterId,
+                goalX - origin.X,
+                -origin.Z,
+                out kick);
+        }
+
+        private static bool IsValidSpeed(float speed)
+        {
+            return speed > 0f &&
+                   !float.IsNaN(speed) &&
+                   !float.IsInfinity(speed);
+        }
+
+        private static bool IsValidDirection(float x, float z)
+        {
+            if (float.IsNaN(x) || float.IsNaN(z) ||
+                float.IsInfinity(x) || float.IsInfinity(z))
+            {
+                return false;
+            }
+
+            double lengthSquared =
+                (double)x * x + (double)z * z;
+
+            return lengthSquared > 0.0001;
+        }
+
+        private static bool TryGetSide(
+            MatchModel match,
+            int playerId,
+            out TeamSide side)
         {
             foreach (var player in match.Home.Players)
             {
