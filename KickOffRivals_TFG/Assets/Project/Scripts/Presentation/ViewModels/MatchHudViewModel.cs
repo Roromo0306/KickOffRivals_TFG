@@ -1,32 +1,52 @@
 using System;
 using KickOffRivals.Application.Services;
+using KickOffRivals.Domain.Models;
 
 namespace KickOffRivals.Presentation.ViewModels
 {
-    public sealed class MatchHudViewModel
+    public sealed class MatchHudViewModel : IDisposable
     {
-        private readonly IMatchService _matchService;
         private readonly INavigationService _navigation;
+        private readonly MatchModel _model;
 
-        public string ScoreText
-        {
-            get
-            {
-                var match = _matchService.CurrentMatch;
+        public event Action Changed;
 
-                return match == null ? "- - -" : $"{match.HomeGoals} - {match.AwayGoals}";
-            }
-        }
+        public string ScoreText => _model == null ? "- - -" : $"{_model.HomeGoals} - {_model.AwayGoals}";
 
         public MatchHudViewModel(IMatchService matchService, INavigationService navigation)
         {
-            _matchService = matchService ?? throw new ArgumentNullException(nameof(matchService));
+            if (matchService == null)
+            {
+                throw new ArgumentNullException(nameof(matchService));
+            }
+                
+
             _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+
+            _model = matchService.CurrentMatch;
+
+            if (_model != null)
+            {
+                _model.ScoreChanged += OnScoreChanged;
+            }          
+        }
+
+        private void OnScoreChanged()
+        {
+            Changed?.Invoke();
         }
 
         public void FinishMatch()
         {
             _navigation.ShowResults();
+        }
+
+        public void Dispose()
+        {
+            if (_model != null)
+            {
+                _model.ScoreChanged -= OnScoreChanged;
+            }             
         }
     }
 }

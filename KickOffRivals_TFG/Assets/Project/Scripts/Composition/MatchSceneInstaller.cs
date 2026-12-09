@@ -6,34 +6,45 @@ using KickOffRivals.Application.Services;
 using KickOffRivals.Domain.Models;
 using KickOffRivals.Infrastructure.Unity;
 using KickOffRivals.Presentation.Views;
+using KickOffRivals.Presentation.ViewModels;
 
 namespace KickOffRivals.Composition
 {
     public sealed class MatchSceneInstaller : MonoBehaviour
     {
-        [Header("Prefabs y referencias")]
+        [Header("Personajes")]
         [SerializeField] private PlayerMotor playerPrefab;
         [SerializeField] private Transform actorsParent;
         [SerializeField] private VirtualJoystickView joystick;
 
-        [Header("Puntos de aparicion")]
-        [SerializeField] private Transform[] homeSpawnPoints = new Transform[3];
-        [SerializeField] private Transform[] awaySpawnPoints = new Transform[3];
+        [SerializeField]
+        private Transform[] homeSpawnPoints = new Transform[3];
 
-        [Header("Configuración del movimiento")]
-        [SerializeField, Min(0.1f)] private float movementSpeed = 6f;
-        [SerializeField, Min(1f)] private float fieldHalfWidth = 13f;
-        [SerializeField, Min(1f)] private float fieldHalfDepth = 6f;
+        [SerializeField]
+        private Transform[] awaySpawnPoints = new Transform[3];
 
-        [Header("Fases del partido")]
-        [SerializeField, Min(0f)] private float introSeconds = 1f;
+        [Header("Movimiento")]
+        [SerializeField] private float movementSpeed = 6f;
+        [SerializeField] private float fieldHalfWidth = 13f;
+        [SerializeField] private float fieldHalfDepth = 6f;
 
-        [Header("Colores provisionales")]
+        [Header("FSM")]
+        [SerializeField] private float introSeconds = 1f;
+
+        [Header("Colores")]
         [SerializeField] private Color homeColor = new Color(0.15f, 0.55f, 1f);
+
         [SerializeField] private Color awayColor = new Color(1f, 0.35f, 0.25f);
 
+        [Header("W04 - Balón y acciones")]
+        [SerializeField] private MatchBallController ballController;
+        [SerializeField] private MatchActionsView matchActionsView;
+
+        private readonly Dictionary<int, PlayerMotor> _actors = new Dictionary<int, PlayerMotor>();
+        private readonly Dictionary<int, Transform> _spawns = new Dictionary<int, Transform>();
+
         private MatchPhaseMachine _phaseMachine;
-        private PlayerMotor _controlledPlayer;
+        private int _controlledPlayerId;
         private bool _initialized;
 
         public void Initialize(IMatchService matchService)
@@ -41,34 +52,38 @@ namespace KickOffRivals.Composition
             if (_initialized)
             {
                 return;
-            }           
-
-            if (matchService == null || matchService.CurrentMatch == null)
+            }
+          
+            if (matchService?.CurrentMatch == null || playerPrefab == null || actorsParent == null ||
+                joystick == null ||
+                ballController == null ||
+                matchActionsView == null ||
+                !ValidSpawns(homeSpawnPoints, 3) ||
+                !ValidSpawns(awaySpawnPoints, 3))
             {
-                Debug.LogError("No existe un partido lógico activo.");
-                
+                Debug.LogError("Revisa las referencias de MatchSceneInstaller.");
                 return;
- 
             }
 
             var match = matchService.CurrentMatch;
 
-            if (playerPrefab == null || actorsParent == null || joystick == null || !ValidSpawns(homeSpawnPoints, match.Home.Players.Count) || !ValidSpawns(awaySpawnPoints, match.Away.Players.Count))
-            {
-                Debug.LogError("Revisa las referencias del MatchSceneInstaller.");
-                return;
-            }
-
-            var bounds = new FieldBounds(fieldHalfWidth,fieldHalfDepth);
-
-            var movementService = new MovementService(bounds,movementSpeed);
+            var movement = new MovementService(new FieldBounds(fieldHalfWidth, fieldHalfDepth),movementSpeed);
 
             _phaseMachine = new MatchPhaseMachine();
             _phaseMachine.StateChanged += OnPhaseChanged;
 
-            SpawnTeam(match.Home.Players, homeSpawnPoints, true,movementService);
+            SpawnTeam(match.Home.Players, homeSpawnPoints, true,movement);
 
-            SpawnTeam(match.Away.Players, awaySpawnPoints, false, movementService);
+            SpawnTeam(match.Away.Players, awaySpawnPoints, false, movement);
+
+            _controlledPlayerId = match.Home.Players[0].Id;
+
+            if (!ballController.Initialize(matchService, _phaseMachine, _actors, SelectControlledPlayer,ResetPlayersToKickoff))
+            {
+                return;
+            }
+
+            matchActionsView.Bind(new MatchActionsViewModel(ballController));
 
             _initialized = true;
 
@@ -76,49 +91,86 @@ namespace KickOffRivals.Composition
             StartCoroutine(StartPlayingAfterIntro());
         }
 
-        private bool ValidSpawns(Transform[] spawnPoints, int expectedCount)
+        private bool ValidSpawns(Transform[] points,int count)
         {
-            if(spawnPoints == null || spawnPoints.Length != expectedCount)
+            if (points == null || points.Length != count)
             {
                 return false;
             }
+           
 
-            foreach(var point in spawnPoints)
+            foreach (var point in points)
             {
-                if(point == null)
+                if (point == null)
                 {
                     return false;
-                }
+                }                
             }
+
             return true;
         }
 
-        private void SpawnTeam(IReadOnlyList<PlayerModel> players, Transform[] spawnPoints, bool isHome, MovementService movementService)
+        private void SpawnTeam(IReadOnlyList<PlayerModel> players, Transform[] spawnPoints, bool isHome, MovementService movement)
         {
-            for(int i = 0; i < players.Count; i++)
+            for (int i = 0; i < players.Count; i++)
             {
-                PlayerMotor actor = Instantiate(playerPrefab, spawnPoints[i].position, spawnPoints[i].rotation, actorsParent);
-                actor.enabled = false;
-                bool isControlled = isHome && i == 0;
+                PlayerMotor actor = Instantiate(playerPrefab,spawnPoints[i].position, spawnPoints[i].rotation, actorsParent);
 
-                if (isControlled)
+                int id = players[i].Id;
+                actor.name = $"{players[i].Side}_Player_{id}";
+
+                actor.enabled = false;
+
+                if (isHome)
                 {
-                    _controlledPlayer = actor;
-                    actor.Initialize(joystick, movementService);
+                    actor.Initialize(joystick, movement);
                 }
 
-                Renderer actorRenderer = actor.GetComponentInChildren<Renderer>();
+                _actors.Add(id, actor);
+                _spawns.Add(id, spawnPoints[i]);
 
-                if(actorRenderer != null)
+                Renderer renderer = actor.GetComponentInChildren<Renderer>();
+
+                if (renderer != null)
                 {
-                    var properties = new MaterialPropertyBlock();
+                    var block = new MaterialPropertyBlock();
+                    renderer.GetPropertyBlock(block);
 
-                    actorRenderer.GetPropertyBlock(properties);
+                    block.SetColor("_BaseColor", isHome ? homeColor : awayColor);
 
-                    properties.SetColor("_BaseColor", isHome ? homeColor : awayColor);
-                    actorRenderer.SetPropertyBlock(properties);
+                    renderer.SetPropertyBlock(block);
                 }
             }
+        }
+
+        private void SelectControlledPlayer(int playerId)
+        {
+            _controlledPlayerId = playerId;
+
+            foreach (var pair in _actors)
+            {
+                pair.Value.enabled = pair.Key == playerId && _phaseMachine.Current == MatchPhase.Playing;
+            }
+        }
+
+        private void ResetPlayersToKickoff()
+        {
+            foreach (var pair in _actors)
+            {
+                PlayerMotor motor = pair.Value;
+                Transform spawn = _spawns[pair.Key];
+
+                motor.enabled = false;
+
+                var controller = motor.GetComponent<CharacterController>();
+
+                controller.enabled = false;
+
+                motor.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
+
+                controller.enabled = true;
+            }
+            _controlledPlayerId = 1;
         }
 
         private IEnumerator StartPlayingAfterIntro()
@@ -126,32 +178,38 @@ namespace KickOffRivals.Composition
             if (introSeconds > 0f)
             {
                 yield return new WaitForSeconds(introSeconds);
-            }
-               
+            }               
 
-            if (_phaseMachine.TryChangeTo(MatchPhase.Playing) && _controlledPlayer != null)
-            {
-                _controlledPlayer.enabled = true;
-            }
+            _phaseMachine.TryChangeTo(MatchPhase.Playing);
         }
 
         private void OnPhaseChanged(MatchPhase phase)
         {
             Debug.Log($"Match FSM: {phase}");
+
+            foreach (var pair in _actors)
+            {
+                pair.Value.enabled = phase == MatchPhase.Playing && pair.Key == _controlledPlayerId;
+            }
         }
 
         private void OnDestroy()
         {
+            if (matchActionsView != null)
+            {
+                matchActionsView.Unbind();
+            }
+
             if (_phaseMachine == null)
             {
                 return;
-
             }
 
             if (_phaseMachine.Current != MatchPhase.Finished)
             {
                 _phaseMachine.TryChangeTo(MatchPhase.Finished);
             }
+
             _phaseMachine.StateChanged -= OnPhaseChanged;
         }
     }

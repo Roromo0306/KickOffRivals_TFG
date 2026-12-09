@@ -16,9 +16,18 @@ namespace KickOffRivals.Presentation.Views
             Unbind();
 
             _viewModel = viewModel;
-            scoreText.text = viewModel.ScoreText;
+            _viewModel.Changed += Refresh;
 
             finishButton.onClick.AddListener(OnFinishClicked);
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            if(_viewModel != null)
+            {
+                scoreText.text = _viewModel.ScoreText;
+            }
         }
 
         private void OnFinishClicked()
@@ -33,7 +42,13 @@ namespace KickOffRivals.Presentation.Views
                 finishButton.onClick.RemoveListener(OnFinishClicked);
             }
 
-            _viewModel = null;
+            if(_viewModel != null)
+            {
+                _viewModel.Changed -= Refresh;
+                _viewModel.Dispose();
+                _viewModel = null;
+            }
+     
         }
 
         private void OnDestroy()
