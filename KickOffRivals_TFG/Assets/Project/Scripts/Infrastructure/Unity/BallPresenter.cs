@@ -31,6 +31,10 @@ namespace KickOffRivals.Infrastructure.Unity
         {
             _body = GetComponent<Rigidbody>();
             BallCollider = GetComponent<SphereCollider>();
+
+            // Evita que la interpolacion muestre una
+            // posicion anterior al soltar el balon.
+            _body.interpolation = RigidbodyInterpolation.None;
         }
 
         public void Follow(Transform carrier)
@@ -65,40 +69,59 @@ namespace KickOffRivals.Infrastructure.Unity
                 _carrier.forward * carryDistance +
                 Vector3.up * ballHeight;
 
-            // Solo movemos el Transform mientras
-            // el Rigidbody esta en modo cinematico.
             transform.position = position;
         }
 
         public void Kick(BallKick kick, bool isShot)
         {
+            Vector3 direction = new Vector3(
+                kick.DirectionX,
+                0f,
+                kick.DirectionZ).normalized;
+
+            // IMPORTANTE:
+            // Calculamos el punto de salida actual
+            // ANTES de liberar al jugador.
+            Vector3 launchPosition = transform.position;
+
+            if (_carrier != null)
+            {
+                launchPosition =
+                    _carrier.position +
+                    direction * carryDistance +
+                    Vector3.up * ballHeight;
+            }
+
+            // Soltar la posesion visual.
             _carrier = null;
 
+            // Colocar el Rigidbody exactamente
+            // en el punto desde donde debe salir.
+            _body.position = launchPosition;
+            transform.position = launchPosition;
+
+            // Sincronizar la posicion con las fisicas.
+            Physics.SyncTransforms();
+
+            // Reactivar la simulacion fisica.
             _body.isKinematic = false;
             _body.useGravity = true;
 
             _body.velocity = Vector3.zero;
             _body.angularVelocity = Vector3.zero;
 
-            Vector3 direction = new Vector3(
-                kick.DirectionX,
-                0f,
-                kick.DirectionZ).normalized;
-
             float lift = isShot ? shotLift : passLift;
 
-            // Velocidad horizontal + impulso vertical.
             Vector3 desiredVelocity =
                 direction * kick.Speed +
                 Vector3.up * lift;
 
-            // Impulso unico, no fuerza continua.
+            // Aplicar el impulso del pase o disparo.
             _body.AddForce(
                 desiredVelocity * _body.mass,
                 ForceMode.Impulse);
 
-            // Giro inicial para que no parezca una esfera
-            // que se desliza sin rotar.
+            // Aplicar un poco de rotacion.
             Vector3 rollAxis =
                 Vector3.Cross(Vector3.up, direction);
 
@@ -132,12 +155,16 @@ namespace KickOffRivals.Infrastructure.Unity
         {
             StopBall();
 
-            transform.position = new Vector3(
+            Vector3 center = new Vector3(
                 0f,
                 ballHeight,
                 0f);
 
+            _body.position = center;
+            transform.position = center;
             transform.rotation = Quaternion.identity;
+
+            Physics.SyncTransforms();
 
             _body.isKinematic = false;
             _body.useGravity = true;
@@ -145,3 +172,4 @@ namespace KickOffRivals.Infrastructure.Unity
         }
     }
 }
+

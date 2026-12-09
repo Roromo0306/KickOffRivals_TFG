@@ -1055,8 +1055,8 @@ MonoBehaviour:
   rightGoalTrigger: {fileID: 1535755814}
   passSpeed: 8
   shotSpeed: 13
-  pickupRadius: 1.25
-  maxPickupHeight: 0.75
+  pickupRadius: 1.6
+  maxPickupHeight: 3
   goalResetSeconds: 1
 --- !u!1 &854985066
 GameObject:
