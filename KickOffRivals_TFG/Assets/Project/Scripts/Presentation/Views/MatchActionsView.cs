@@ -11,8 +11,9 @@ namespace KickOffRivals.Presentation.Views
         [SerializeField] private Button passButton;
         [SerializeField] private Button shootButton;
 
-        [Header("Pase direccional")]
+        [Header("Apuntado")]
         [SerializeField] private PassAimButtonView passAimButton;
+        [SerializeField] private DirectionalAimButtonView shootAimButton;
 
         private MatchActionsViewModel _viewModel;
 
@@ -26,9 +27,15 @@ namespace KickOffRivals.Presentation.Views
                     passButton.GetComponent<PassAimButtonView>();
             }
 
+            if (shootAimButton == null && shootButton != null)
+            {
+                shootAimButton =
+                    shootButton.GetComponent<DirectionalAimButtonView>();
+            }
+
             if (viewModel == null ||
                 passAimButton == null ||
-                shootButton == null)
+                shootAimButton == null)
             {
                 Debug.LogError(
                     "Faltan referencias en MatchActionsView.");
@@ -37,10 +44,13 @@ namespace KickOffRivals.Presentation.Views
 
             _viewModel = viewModel;
 
+            // Pase normal y dirigido.
             passAimButton.Tapped += OnPassTapped;
             passAimButton.Aimed += OnPassAimed;
 
-            shootButton.onClick.AddListener(OnShoot);
+            // Disparo normal y dirigido.
+            shootAimButton.Tapped += OnShootTapped;
+            shootAimButton.Aimed += OnShootAimed;
         }
 
         private void OnPassTapped()
@@ -48,14 +58,27 @@ namespace KickOffRivals.Presentation.Views
             _viewModel?.Pass();
         }
 
-        private void OnPassAimed(float horizontal, float vertical)
+        private void OnPassAimed(
+            float horizontal,
+            float vertical)
         {
-            _viewModel?.PassAimed(horizontal, vertical);
+            _viewModel?.PassAimed(
+                horizontal,
+                vertical);
         }
 
-        private void OnShoot()
+        private void OnShootTapped()
         {
             _viewModel?.Shoot();
+        }
+
+        private void OnShootAimed(
+            float horizontal,
+            float vertical)
+        {
+            _viewModel?.ShootAimed(
+                horizontal,
+                vertical);
         }
 
         public void Unbind()
@@ -66,8 +89,11 @@ namespace KickOffRivals.Presentation.Views
                 passAimButton.Aimed -= OnPassAimed;
             }
 
-            if (shootButton != null)
-                shootButton.onClick.RemoveListener(OnShoot);
+            if (shootAimButton != null)
+            {
+                shootAimButton.Tapped -= OnShootTapped;
+                shootAimButton.Aimed -= OnShootAimed;
+            }
 
             _viewModel = null;
         }

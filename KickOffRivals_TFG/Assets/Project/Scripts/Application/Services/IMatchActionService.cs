@@ -3,13 +3,16 @@ namespace KickOffRivals.Application.Services
 {
     public interface IMatchActionService
     {
-        // Pase normal: utiliza la mirada del jugador.
+        // Pase normal.
         bool TryPass();
 
-        // Pase apuntado: utiliza el vector del gesto.
+        // Pase con apuntado.
         bool TryPass(float aimHorizontal, float aimVertical);
 
-        // Disparo normal, sin modificaciones.
+        // Disparo normal.
         bool TryShoot();
+
+        // Disparo con apuntado.
+        bool TryShoot(float aimHorizontal, float aimVertical);
     }
 }

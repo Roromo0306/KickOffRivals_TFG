@@ -286,33 +286,8 @@ namespace KickOffRivals.Composition
         }
 
         // El disparo mantiene el comportamiento anterior.
-        public bool TryShoot()
-        {
-            if (!TryGetCarrier(
-                out int owner,
-                out PlayerMotor actor))
-                return false;
 
-            Vector3 facing = actor.transform.forward;
-            facing.y = 0f;
-
-            if (facing.sqrMagnitude < 0.0001f)
-                return false;
-
-            facing.Normalize();
-
-            if (!_actions.TryShoot(
-                owner,
-                facing.x,
-                facing.z,
-                out BallKick kick))
-                return false;
-
-            _ball.Kick(kick, true);
-            LockKicker(owner, true);
-
-            return true;
-        }
+        
 
         private bool TryGetCarrier(
             out int owner,
@@ -344,6 +319,74 @@ namespace KickOffRivals.Composition
 
             return isHome &&
                    _actors.TryGetValue(owner, out actor);
+        }
+
+        // Disparo normal: hacia donde mira el jugador.
+        public bool TryShoot()
+        {
+            if (!TryGetCarrier(
+                out int owner,
+                out PlayerMotor actor))
+            {
+                return false;
+            }
+
+            Vector3 facing = actor.transform.forward;
+            facing.y = 0f;
+
+            if (facing.sqrMagnitude < 0.0001f)
+                return false;
+
+            facing.Normalize();
+
+            if (!_actions.TryShoot(
+                owner,
+                facing.x,
+                facing.z,
+                out BallKick kick))
+            {
+                return false;
+            }
+
+            _ball.Kick(kick, true);
+            LockKicker(owner, true);
+
+            return true;
+        }
+
+        // Disparo dirigido: hacia donde arrastramos SHOOT.
+        public bool TryShoot(
+            float aimHorizontal,
+            float aimVertical)
+        {
+            if (!TryGetCarrier(
+                out int owner,
+                out PlayerMotor actor))
+            {
+                return false;
+            }
+
+            if (!TryConvertAimToWorld(
+                aimHorizontal,
+                aimVertical,
+                out Vector3 worldDirection))
+            {
+                return false;
+            }
+
+            if (!_actions.TryShoot(
+                owner,
+                worldDirection.x,
+                worldDirection.z,
+                out BallKick kick))
+            {
+                return false;
+            }
+
+            _ball.Kick(kick, true);
+            LockKicker(owner, true);
+
+            return true;
         }
 
         private void LockKicker(int ownerId, bool isShot)

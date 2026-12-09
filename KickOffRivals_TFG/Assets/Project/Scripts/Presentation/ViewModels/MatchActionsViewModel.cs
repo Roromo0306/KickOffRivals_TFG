@@ -14,14 +14,14 @@ namespace KickOffRivals.Presentation.ViewModels
                 throw new ArgumentNullException(nameof(actions));
         }
 
-        // Pulsacion normal.
         public void Pass()
         {
             _actions.TryPass();
         }
 
-        // Pase con direccion elegida por el usuario.
-        public void PassAimed(float horizontal, float vertical)
+        public void PassAimed(
+            float horizontal,
+            float vertical)
         {
             _actions.TryPass(horizontal, vertical);
         }
@@ -29,6 +29,13 @@ namespace KickOffRivals.Presentation.ViewModels
         public void Shoot()
         {
             _actions.TryShoot();
+        }
+
+        public void ShootAimed(
+            float horizontal,
+            float vertical)
+        {
+            _actions.TryShoot(horizontal, vertical);
         }
     }
 }
