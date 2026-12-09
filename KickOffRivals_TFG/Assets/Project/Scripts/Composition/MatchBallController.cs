@@ -19,9 +19,12 @@ namespace KickOffRivals.Composition
         [SerializeField] private GoalTrigger leftGoalTrigger;
         [SerializeField] private GoalTrigger rightGoalTrigger;
 
+        [Header("Camara de apuntado")]
+        [SerializeField] private Camera gameplayCamera;
+
         [Header("Potencia")]
-        [SerializeField, Min(1f)] private float passSpeed = 15f;
-        [SerializeField, Min(1f)] private float shotSpeed = 22f;
+        [SerializeField, Min(1f)] private float passSpeed = 13f;
+        [SerializeField, Min(1f)] private float shotSpeed = 21f;
 
         [Header("Recogida")]
         [SerializeField, Min(0.1f)]
@@ -61,10 +64,14 @@ namespace KickOffRivals.Composition
             if (_initialized)
                 return true;
 
+            if (gameplayCamera == null)
+                gameplayCamera = Camera.main;
+
             if (ballPrefab == null ||
                 ballParent == null ||
                 leftGoalTrigger == null ||
                 rightGoalTrigger == null ||
+                gameplayCamera == null ||
                 matchService == null ||
                 phase == null ||
                 actors == null ||
@@ -132,7 +139,6 @@ namespace KickOffRivals.Composition
 
             Vector3 ballPosition = _ball.transform.position;
 
-            // Recuperar el balon si sale del campo.
             if (Mathf.Abs(ballPosition.x) > 16f ||
                 Mathf.Abs(ballPosition.z) > 9f ||
                 ballPosition.y < -2f)
@@ -146,14 +152,12 @@ namespace KickOffRivals.Composition
             if (Time.time < _pickupAllowedAt)
                 return;
 
-            // No recoger el balon mientras esta muy alto.
             if (!_ball.CanBeCollected(maxPickupHeight))
                 return;
 
             int nearestId = 0;
             float bestDistance = pickupRadius * pickupRadius;
 
-            // Por ahora solo Home recoge el balon.
             foreach (var player in match.Home.Players)
             {
                 if (player.Id == _lastKicker &&
@@ -185,52 +189,118 @@ namespace KickOffRivals.Composition
 
             _ball.Follow(_actors[nearestId].transform);
             _selectPlayer(nearestId);
-
             _lastKicker = 0;
 
             Debug.Log($"Posesion: jugador {nearestId}");
         }
 
+        // Pase normal: utiliza la mirada del jugador.
         public bool TryPass()
         {
             if (!TryGetCarrier(
-                out MatchModel match,
                 out int owner,
                 out PlayerMotor actor))
                 return false;
 
-            if (!TryGetFacing(actor, out Vector3 facing))
+            Vector3 facing = actor.transform.forward;
+            facing.y = 0f;
+
+            return ExecutePass(owner, facing);
+        }
+
+        // Pase dirigido desde el boton arrastrable.
+        public bool TryPass(float aimHorizontal, float aimVertical)
+        {
+            if (!TryGetCarrier(
+                out int owner,
+                out PlayerMotor actor))
                 return false;
 
-            // No buscamos al compañero.
-            // La direccion viene del propio futbolista.
+            if (!TryConvertAimToWorld(
+                aimHorizontal,
+                aimVertical,
+                out Vector3 worldDirection))
+                return false;
+
+            return ExecutePass(owner, worldDirection);
+        }
+
+        private bool ExecutePass(int owner, Vector3 direction)
+        {
+            direction.y = 0f;
+
+            if (direction.sqrMagnitude < 0.0001f)
+                return false;
+
+            direction.Normalize();
+
             if (!_actions.TryPass(
                 owner,
-                facing.x,
-                facing.z,
+                direction.x,
+                direction.z,
                 out BallKick kick))
                 return false;
 
             _ball.Kick(kick, false);
-
             LockKicker(owner, false);
 
             return true;
         }
 
+        // Convierte el gesto de pantalla a direccion XZ.
+        private bool TryConvertAimToWorld(
+            float horizontal,
+            float vertical,
+            out Vector3 direction)
+        {
+            direction = Vector3.zero;
+
+            if (gameplayCamera == null ||
+                float.IsNaN(horizontal) ||
+                float.IsNaN(vertical) ||
+                float.IsInfinity(horizontal) ||
+                float.IsInfinity(vertical))
+                return false;
+
+            Vector3 right = Vector3.ProjectOnPlane(
+                gameplayCamera.transform.right,
+                Vector3.up);
+
+            Vector3 up = Vector3.ProjectOnPlane(
+                gameplayCamera.transform.up,
+                Vector3.up);
+
+            if (right.sqrMagnitude < 0.0001f ||
+                up.sqrMagnitude < 0.0001f)
+                return false;
+
+            direction =
+                right.normalized * horizontal +
+                up.normalized * vertical;
+
+            if (direction.sqrMagnitude < 0.0001f)
+                return false;
+
+            direction.Normalize();
+            return true;
+        }
+
+        // El disparo mantiene el comportamiento anterior.
         public bool TryShoot()
         {
             if (!TryGetCarrier(
-                out MatchModel match,
                 out int owner,
                 out PlayerMotor actor))
                 return false;
 
-            if (!TryGetFacing(actor, out Vector3 facing))
+            Vector3 facing = actor.transform.forward;
+            facing.y = 0f;
+
+            if (facing.sqrMagnitude < 0.0001f)
                 return false;
 
-            // No buscamos la porteria.
-            // El disparo sigue la mirada del jugador.
+            facing.Normalize();
+
             if (!_actions.TryShoot(
                 owner,
                 facing.x,
@@ -239,34 +309,19 @@ namespace KickOffRivals.Composition
                 return false;
 
             _ball.Kick(kick, true);
-
             LockKicker(owner, true);
 
             return true;
         }
 
-        private static bool TryGetFacing(
-            PlayerMotor actor,
-            out Vector3 facing)
-        {
-            facing = actor.transform.forward;
-            facing.y = 0f;
-
-            if (facing.sqrMagnitude < 0.0001f)
-                return false;
-
-            facing.Normalize();
-            return true;
-        }
-
         private bool TryGetCarrier(
-            out MatchModel match,
             out int owner,
             out PlayerMotor actor)
         {
-            match = _matchService?.CurrentMatch;
             owner = 0;
             actor = null;
+
+            var match = _matchService?.CurrentMatch;
 
             if (!_initialized ||
                 _phase.Current != MatchPhase.Playing ||
@@ -294,11 +349,8 @@ namespace KickOffRivals.Composition
         private void LockKicker(int ownerId, bool isShot)
         {
             _lastKicker = ownerId;
-
-            // Evita recuperar el balon inmediatamente.
             _ignoreKickerUntil = Time.time + 0.8f;
 
-            // El disparo mantiene mas tiempo el balon libre.
             _pickupAllowedAt =
                 Time.time + (isShot ? 0.5f : 0.2f);
         }
@@ -318,11 +370,9 @@ namespace KickOffRivals.Composition
                 return false;
 
             _phase.TryChangeTo(MatchPhase.GoalReset);
-
             _ball.StopBall();
 
             StartCoroutine(ResetAfterGoal());
-
             return true;
         }
 
