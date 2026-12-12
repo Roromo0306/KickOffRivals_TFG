@@ -4,6 +4,8 @@ namespace KickOffRivals.Application.Services
     {
         bool TryTakePossession(int playerId);
         bool TryReleaseFrom(int playerId);
+
+        bool TryStealPossesion(int attackerId, int victimId);
         void ReleaseBall();
     }
 }

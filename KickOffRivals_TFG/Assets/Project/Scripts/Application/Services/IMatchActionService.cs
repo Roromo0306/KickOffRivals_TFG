@@ -3,16 +3,16 @@ namespace KickOffRivals.Application.Services
 {
     public interface IMatchActionService
     {
-        // Pase normal.
-        bool TryPass();
+        // Boton contextual PASS / TACKLE.
+        bool TryPrimaryAction();
+        bool TryPrimaryAction(float aimHorizontal, float aimVertical);
 
-        // Pase con apuntado.
+        // Pase normal y dirigido existentes.
+        bool TryPass();
         bool TryPass(float aimHorizontal, float aimVertical);
 
-        // Disparo normal.
+        // Disparo normal y dirigido existentes.
         bool TryShoot();
-
-        // Disparo con apuntado.
         bool TryShoot(float aimHorizontal, float aimVertical);
     }
 }

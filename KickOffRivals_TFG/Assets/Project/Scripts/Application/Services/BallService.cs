@@ -1,3 +1,4 @@
+using KickOffRivals.Domain.Models;
 using System;
 
 namespace KickOffRivals.Application.Services
@@ -38,6 +39,31 @@ namespace KickOffRivals.Application.Services
             return true;
         }
 
+        public bool TryStealPossesion(int attackerId, int victimId)
+        {
+            var match = _matchService.CurrentMatch;
+
+            if(match == null || attackerId == victimId || match.Ball.OwnerPlayerId != victimId)
+            {
+                return false;
+            }
+
+            bool attackerHome = BelongsTo(match.Home, attackerId);
+            bool attackerAway = BelongsTo(match.Away, attackerId);
+
+            bool victimHome = BelongsTo(match.Home, victimId);
+            bool victimAway = BelongsTo(match.Away, victimId);
+
+            bool opposingTeams = (attackerHome && victimAway) || (attackerAway && victimHome);
+
+            if (!opposingTeams)
+            {
+                return false;
+            }
+
+            return match.Ball.TryTransferOwner(victimId, attackerId);
+        }
+
         public void ReleaseBall()
         {
             var match = _matchService.CurrentMatch;
@@ -47,5 +73,20 @@ namespace KickOffRivals.Application.Services
                 match.Ball.Release();
             }
         }
+
+
+        private static bool BelongsTo(TeamModel team,int playerId)
+        {
+            foreach (var player in team.Players)
+            {
+                if (player.Id == playerId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
     }
 }

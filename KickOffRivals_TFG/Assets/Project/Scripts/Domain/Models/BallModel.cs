@@ -21,5 +21,16 @@ namespace KickOffRivals.Domain.Models
         {
             OwnerPlayerId = null;
         }
+
+        public bool TryTransferOwner(int expectedOwnerId, int newOwnerId)
+        {
+            if(expectedOwnerId <= 0 || newOwnerId <= 0 || expectedOwnerId == newOwnerId || OwnerPlayerId != expectedOwnerId)
+            {
+                return false;
+            }
+
+            OwnerPlayerId = newOwnerId;
+            return true;
+        }
     }
 }

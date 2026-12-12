@@ -10,8 +10,9 @@ using KickOffRivals.Infrastructure.Unity;
 
 namespace KickOffRivals.Composition
 {
-    public sealed class MatchBallController :
-        MonoBehaviour, IMatchActionService
+    public sealed class MatchBallController : MonoBehaviour,
+        IMatchActionService,
+        IMatchActionReadModel
     {
         [Header("Balon y porterias")]
         [SerializeField] private BallPresenter ballPrefab;
@@ -22,7 +23,7 @@ namespace KickOffRivals.Composition
         [Header("Camara de apuntado")]
         [SerializeField] private Camera gameplayCamera;
 
-        [Header("Potencia")]
+        [Header("Pase y disparo")]
         [SerializeField, Min(1f)] private float passSpeed = 13f;
         [SerializeField, Min(1f)] private float shotSpeed = 21f;
 
@@ -33,15 +34,38 @@ namespace KickOffRivals.Composition
         [SerializeField, Min(0.35f)]
         private float maxPickupHeight = 0.75f;
 
+        [Header("Tackle - W05")]
+        [SerializeField, Min(0.1f)]
+        private float tackleRange = 1.35f;
+
+        [SerializeField, Range(1f, 89f)]
+        private float tackleHalfAngle = 55f;
+
+        [SerializeField, Min(0.1f)]
+        private float tackleCooldown = 2.2f;
+
+        [SerializeField, Min(0.1f)]
+        private float tackleDashDistance = 2.2f;
+
+        [SerializeField, Min(0.05f)]
+        private float tackleDashDuration = 0.20f;
+
         [Header("Reinicio")]
         [SerializeField, Min(0f)]
         private float goalResetSeconds = 1f;
 
+        [Header("Solo pruebas")]
+        [SerializeField]
+        private bool startWithAwayPossessionForTesting;
+
         private IMatchService _matchService;
         private IBallService _ballService;
         private BallActionService _actions;
-        private MatchPhaseMachine _phase;
+        private TackleService _tackles;
+        private TackleRules _tackleRules;
+        private FieldBounds _fieldBounds;
 
+        private MatchPhaseMachine _phase;
         private IReadOnlyDictionary<int, PlayerMotor> _actors;
 
         private Action<int> _selectPlayer;
@@ -50,16 +74,57 @@ namespace KickOffRivals.Composition
         private BallPresenter _ball;
         private bool _initialized;
 
+        private int _controlledHomePlayerId;
+        private bool _tackleRunning;
+
+        private int _lastKicker;
         private float _pickupAllowedAt;
         private float _ignoreKickerUntil;
-        private int _lastKicker;
+
+        private TackleFeedback _lastFeedback;
+        private float _feedbackClearAt;
+        private float _nextUiRefreshAt;
+        private bool _hadCooldown;
+
+        public event Action Changed;
+
+        public bool ControlledPlayerHasBall
+        {
+            get
+            {
+                var match = _matchService?.CurrentMatch;
+
+                return _initialized &&
+                       match != null &&
+                       match.Ball.OwnerPlayerId ==
+                       _controlledHomePlayerId;
+            }
+        }
+
+        public bool IsTackling => _tackleRunning;
+
+        public float TackleCooldownRemaining =>
+            _tackles == null
+                ? 0f
+                : _tackles.GetCooldownRemaining(
+                    _controlledHomePlayerId,
+                    Time.time);
+
+        public float TackleCooldownDuration =>
+            _tackleRules == null
+                ? tackleCooldown
+                : _tackleRules.CooldownSeconds;
+
+        public TackleFeedback LastTackleFeedback =>
+            _lastFeedback;
 
         public bool Initialize(
             IMatchService matchService,
             MatchPhaseMachine phase,
             IReadOnlyDictionary<int, PlayerMotor> actors,
             Action<int> selectPlayer,
-            Action resetPlayers)
+            Action resetPlayers,
+            FieldBounds fieldBounds)
         {
             if (_initialized)
                 return true;
@@ -72,11 +137,12 @@ namespace KickOffRivals.Composition
                 leftGoalTrigger == null ||
                 rightGoalTrigger == null ||
                 gameplayCamera == null ||
-                matchService == null ||
+                matchService?.CurrentMatch == null ||
                 phase == null ||
                 actors == null ||
                 selectPlayer == null ||
-                resetPlayers == null)
+                resetPlayers == null ||
+                fieldBounds == null)
             {
                 Debug.LogError(
                     "Faltan referencias en MatchBallController.");
@@ -88,7 +154,12 @@ namespace KickOffRivals.Composition
             _actors = actors;
             _selectPlayer = selectPlayer;
             _resetPlayers = resetPlayers;
+            _fieldBounds = fieldBounds;
 
+            _controlledHomePlayerId =
+                matchService.CurrentMatch.Home.Players[0].Id;
+
+            // Un mismo BallService para todas las acciones.
             _ballService = new BallService(matchService);
 
             _actions = new BallActionService(
@@ -96,6 +167,18 @@ namespace KickOffRivals.Composition
                 _ballService,
                 passSpeed,
                 shotSpeed);
+
+            _tackleRules = new TackleRules(
+                tackleRange,
+                tackleHalfAngle,
+                tackleCooldown,
+                tackleDashDistance,
+                tackleDashDuration);
+
+            _tackles = new TackleService(
+                matchService,
+                _ballService,
+                _tackleRules);
 
             _ball = Instantiate(
                 ballPrefab,
@@ -123,13 +206,25 @@ namespace KickOffRivals.Composition
             rightGoalTrigger.Bind(this, _ball);
 
             _initialized = true;
+
+            if (startWithAwayPossessionForTesting &&
+                (UnityEngine.Application.isEditor || Debug.isDebugBuild))
+            {
+                GiveBallToFirstAwayForTesting();
+            }
+
+            NotifyChanged();
             return true;
         }
 
         private void Update()
         {
-            if (!_initialized ||
-                _phase.Current != MatchPhase.Playing)
+            if (!_initialized)
+                return;
+
+            RefreshStatusTimers();
+
+            if (_phase.Current != MatchPhase.Playing)
                 return;
 
             var match = _matchService.CurrentMatch;
@@ -144,21 +239,60 @@ namespace KickOffRivals.Composition
                 ballPosition.y < -2f)
             {
                 _ball.ResetToCenter();
+
                 _pickupAllowedAt = Time.time + 0.2f;
                 _lastKicker = 0;
+
+                NotifyChanged();
                 return;
             }
 
-            if (Time.time < _pickupAllowedAt)
-                return;
-
-            if (!_ball.CanBeCollected(maxPickupHeight))
+            if (Time.time < _pickupAllowedAt ||
+                !_ball.CanBeCollected(maxPickupHeight))
                 return;
 
             int nearestId = 0;
-            float bestDistance = pickupRadius * pickupRadius;
+            float bestDistance =
+                pickupRadius * pickupRadius;
 
-            foreach (var player in match.Home.Players)
+            // W05: ambos equipos pueden recoger el balon.
+            FindNearestPlayer(
+                match.Home.Players,
+                ballPosition,
+                ref nearestId,
+                ref bestDistance);
+
+            FindNearestPlayer(
+                match.Away.Players,
+                ballPosition,
+                ref nearestId,
+                ref bestDistance);
+
+            if (nearestId == 0 ||
+                !_ballService.TryTakePossession(nearestId))
+                return;
+
+            _ball.Follow(_actors[nearestId].transform);
+
+            if (IsHomePlayer(match, nearestId))
+            {
+                _controlledHomePlayerId = nearestId;
+                _selectPlayer(nearestId);
+            }
+
+            _lastKicker = 0;
+            NotifyChanged();
+
+            Debug.Log($"Posesion: jugador {nearestId}");
+        }
+
+        private void FindNearestPlayer(
+            IReadOnlyList<PlayerModel> players,
+            Vector3 ballPosition,
+            ref int nearestId,
+            ref float bestDistance)
+        {
+            foreach (var player in players)
             {
                 if (player.Id == _lastKicker &&
                     Time.time < _ignoreKickerUntil)
@@ -182,19 +316,39 @@ namespace KickOffRivals.Composition
                     nearestId = player.Id;
                 }
             }
-
-            if (nearestId == 0 ||
-                !_ballService.TryTakePossession(nearestId))
-                return;
-
-            _ball.Follow(_actors[nearestId].transform);
-            _selectPlayer(nearestId);
-            _lastKicker = 0;
-
-            Debug.Log($"Posesion: jugador {nearestId}");
         }
 
-        // Pase normal: utiliza la mirada del jugador.
+        private static bool IsHomePlayer(
+            MatchModel match,
+            int playerId)
+        {
+            foreach (var player in match.Home.Players)
+            {
+                if (player.Id == playerId)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // BOTON CONTEXTUAL: PASS o TACKLE.
+        public bool TryPrimaryAction()
+        {
+            return ControlledPlayerHasBall
+                ? TryPass()
+                : TryTackle();
+        }
+
+        public bool TryPrimaryAction(
+            float horizontal,
+            float vertical)
+        {
+            return ControlledPlayerHasBall
+                ? TryPass(horizontal, vertical)
+                : TryTackle(horizontal, vertical);
+        }
+
+        // PASS normal.
         public bool TryPass()
         {
             if (!TryGetCarrier(
@@ -202,14 +356,15 @@ namespace KickOffRivals.Composition
                 out PlayerMotor actor))
                 return false;
 
-            Vector3 facing = actor.transform.forward;
-            facing.y = 0f;
-
-            return ExecutePass(owner, facing);
+            return ExecutePass(
+                owner,
+                actor.transform.forward);
         }
 
-        // Pase dirigido desde el boton arrastrable.
-        public bool TryPass(float aimHorizontal, float aimVertical)
+        // PASS apuntado.
+        public bool TryPass(
+            float aimHorizontal,
+            float aimVertical)
         {
             if (!TryGetCarrier(
                 out int owner,
@@ -219,13 +374,15 @@ namespace KickOffRivals.Composition
             if (!TryConvertAimToWorld(
                 aimHorizontal,
                 aimVertical,
-                out Vector3 worldDirection))
+                out Vector3 direction))
                 return false;
 
-            return ExecutePass(owner, worldDirection);
+            return ExecutePass(owner, direction);
         }
 
-        private bool ExecutePass(int owner, Vector3 direction)
+        private bool ExecutePass(
+            int owner,
+            Vector3 direction)
         {
             direction.y = 0f;
 
@@ -243,11 +400,258 @@ namespace KickOffRivals.Composition
 
             _ball.Kick(kick, false);
             LockKicker(owner, false);
+            NotifyChanged();
 
             return true;
         }
 
-        // Convierte el gesto de pantalla a direccion XZ.
+        // SHOOT normal.
+        public bool TryShoot()
+        {
+            if (!TryGetCarrier(
+                out int owner,
+                out PlayerMotor actor))
+                return false;
+
+            return ExecuteShoot(
+                owner,
+                actor.transform.forward);
+        }
+
+        // SHOOT apuntado.
+        public bool TryShoot(
+            float aimHorizontal,
+            float aimVertical)
+        {
+            if (!TryGetCarrier(
+                out int owner,
+                out PlayerMotor actor))
+                return false;
+
+            if (!TryConvertAimToWorld(
+                aimHorizontal,
+                aimVertical,
+                out Vector3 direction))
+                return false;
+
+            return ExecuteShoot(owner, direction);
+        }
+
+        private bool ExecuteShoot(
+            int owner,
+            Vector3 direction)
+        {
+            direction.y = 0f;
+
+            if (direction.sqrMagnitude < 0.0001f)
+                return false;
+
+            direction.Normalize();
+
+            if (!_actions.TryShoot(
+                owner,
+                direction.x,
+                direction.z,
+                out BallKick kick))
+                return false;
+
+            _ball.Kick(kick, true);
+            LockKicker(owner, true);
+            NotifyChanged();
+
+            return true;
+        }
+
+        // TACKLE normal: sigue la mirada del jugador.
+        public bool TryTackle()
+        {
+            if (!TryGetControlledPlayerForTackle(
+                out int attackerId,
+                out PlayerMotor actor))
+                return false;
+
+            return StartTackle(
+                attackerId,
+                actor,
+                actor.transform.forward);
+        }
+
+        // TACKLE apuntado desde el boton.
+        public bool TryTackle(
+            float aimHorizontal,
+            float aimVertical)
+        {
+            if (!TryGetControlledPlayerForTackle(
+                out int attackerId,
+                out PlayerMotor actor))
+                return false;
+
+            if (!TryConvertAimToWorld(
+                aimHorizontal,
+                aimVertical,
+                out Vector3 direction))
+                return false;
+
+            return StartTackle(
+                attackerId,
+                actor,
+                direction);
+        }
+
+        private bool TryGetControlledPlayerForTackle(
+            out int attackerId,
+            out PlayerMotor actor)
+        {
+            attackerId = _controlledHomePlayerId;
+            actor = null;
+
+            if (!_initialized ||
+                _phase.Current != MatchPhase.Playing ||
+                _tackleRunning ||
+                ControlledPlayerHasBall)
+                return false;
+
+            return _actors.TryGetValue(
+                attackerId,
+                out actor);
+        }
+
+        private bool StartTackle(
+            int attackerId,
+            PlayerMotor actor,
+            Vector3 direction)
+        {
+            direction.y = 0f;
+
+            if (direction.sqrMagnitude < 0.0001f)
+                return false;
+
+            direction.Normalize();
+
+            var dash =
+                actor.GetComponent<TackleDashMotor>();
+
+            if (dash == null)
+            {
+                Debug.LogError(
+                    "Falta TackleDashMotor en PlayerPrototype.");
+                return false;
+            }
+
+            if (!_tackles.TryStart(attackerId, Time.time))
+            {
+                SetFeedback(TackleFeedback.Cooldown);
+                return false;
+            }
+
+            _tackleRunning = true;
+
+            // Evita movimiento del joystick durante el tackle.
+            actor.enabled = false;
+
+            SetFeedback(TackleFeedback.Started);
+
+            StartCoroutine(
+                ExecuteTackle(
+                    attackerId,
+                    actor,
+                    dash,
+                    direction));
+
+            return true;
+        }
+
+        private IEnumerator ExecuteTackle(
+            int attackerId,
+            PlayerMotor actor,
+            TackleDashMotor dash,
+            Vector3 direction)
+        {
+            bool success = false;
+
+            yield return dash.Dash(
+                direction,
+                _tackleRules,
+                _fieldBounds,
+                () =>
+                {
+                    if (!TryHitOpponent(
+                        attackerId,
+                        actor,
+                        direction))
+                        return false;
+
+                    success = true;
+                    return true;
+                });
+
+            _tackles.Finish(attackerId);
+            _tackleRunning = false;
+
+            if (_phase.Current == MatchPhase.Playing)
+            {
+                _selectPlayer(_controlledHomePlayerId);
+
+                if (!success)
+                    SetFeedback(TackleFeedback.Miss);
+            }
+
+            NotifyChanged();
+        }
+
+        private bool TryHitOpponent(
+            int attackerId,
+            PlayerMotor attacker,
+            Vector3 direction)
+        {
+            var match = _matchService.CurrentMatch;
+
+            if (match == null ||
+                !match.Ball.OwnerPlayerId.HasValue)
+                return false;
+
+            int victimId =
+                match.Ball.OwnerPlayerId.Value;
+
+            if (!_actors.TryGetValue(
+                victimId,
+                out PlayerMotor victim))
+                return false;
+
+            Vector3 attackerPosition =
+                attacker.transform.position;
+
+            Vector3 victimPosition =
+                victim.transform.position;
+
+            bool stolen = _tackles.TrySteal(
+                attackerId,
+                victimId,
+                new FieldPosition(
+                    attackerPosition.x,
+                    attackerPosition.z),
+                new FieldPosition(
+                    victimPosition.x,
+                    victimPosition.z),
+                direction.x,
+                direction.z);
+
+            if (!stolen)
+                return false;
+
+            _ball.Follow(attacker.transform);
+
+            _lastKicker = 0;
+            _pickupAllowedAt = Time.time + 0.1f;
+
+            SetFeedback(TackleFeedback.Success);
+
+            Debug.Log(
+                $"Tackle correcto: {attackerId} roba a {victimId}");
+
+            return true;
+        }
+
         private bool TryConvertAimToWorld(
             float horizontal,
             float vertical,
@@ -285,10 +689,6 @@ namespace KickOffRivals.Composition
             return true;
         }
 
-        // El disparo mantiene el comportamiento anterior.
-
-        
-
         private bool TryGetCarrier(
             out int owner,
             out PlayerMotor actor)
@@ -296,100 +696,20 @@ namespace KickOffRivals.Composition
             owner = 0;
             actor = null;
 
-            var match = _matchService?.CurrentMatch;
-
-            if (!_initialized ||
-                _phase.Current != MatchPhase.Playing ||
-                match == null ||
-                !match.Ball.OwnerPlayerId.HasValue)
+            if (_tackleRunning || !ControlledPlayerHasBall || //evitamos poder pasar o disparar si acabamos de robar el balon
+                _phase.Current != MatchPhase.Playing)
                 return false;
 
-            owner = match.Ball.OwnerPlayerId.Value;
+            owner = _controlledHomePlayerId;
 
-            bool isHome = false;
-
-            foreach (var player in match.Home.Players)
-            {
-                if (player.Id == owner)
-                {
-                    isHome = true;
-                    break;
-                }
-            }
-
-            return isHome &&
-                   _actors.TryGetValue(owner, out actor);
-        }
-
-        // Disparo normal: hacia donde mira el jugador.
-        public bool TryShoot()
-        {
-            if (!TryGetCarrier(
-                out int owner,
-                out PlayerMotor actor))
-            {
-                return false;
-            }
-
-            Vector3 facing = actor.transform.forward;
-            facing.y = 0f;
-
-            if (facing.sqrMagnitude < 0.0001f)
-                return false;
-
-            facing.Normalize();
-
-            if (!_actions.TryShoot(
+            return _actors.TryGetValue(
                 owner,
-                facing.x,
-                facing.z,
-                out BallKick kick))
-            {
-                return false;
-            }
-
-            _ball.Kick(kick, true);
-            LockKicker(owner, true);
-
-            return true;
+                out actor);
         }
 
-        // Disparo dirigido: hacia donde arrastramos SHOOT.
-        public bool TryShoot(
-            float aimHorizontal,
-            float aimVertical)
-        {
-            if (!TryGetCarrier(
-                out int owner,
-                out PlayerMotor actor))
-            {
-                return false;
-            }
-
-            if (!TryConvertAimToWorld(
-                aimHorizontal,
-                aimVertical,
-                out Vector3 worldDirection))
-            {
-                return false;
-            }
-
-            if (!_actions.TryShoot(
-                owner,
-                worldDirection.x,
-                worldDirection.z,
-                out BallKick kick))
-            {
-                return false;
-            }
-
-            _ball.Kick(kick, true);
-            LockKicker(owner, true);
-
-            return true;
-        }
-
-        private void LockKicker(int ownerId, bool isShot)
+        private void LockKicker(
+            int ownerId,
+            bool isShot)
         {
             _lastKicker = ownerId;
             _ignoreKickerUntil = Time.time + 0.8f;
@@ -416,6 +736,8 @@ namespace KickOffRivals.Composition
             _ball.StopBall();
 
             StartCoroutine(ResetAfterGoal());
+            NotifyChanged();
+
             return true;
         }
 
@@ -427,10 +749,95 @@ namespace KickOffRivals.Composition
             _resetPlayers();
             _ball.ResetToCenter();
 
+            _controlledHomePlayerId =
+                _matchService.CurrentMatch.Home.Players[0].Id;
+
             _lastKicker = 0;
             _pickupAllowedAt = Time.time + 0.2f;
 
             _phase.TryChangeTo(MatchPhase.Playing);
+
+            NotifyChanged();
         }
+
+        private void SetFeedback(TackleFeedback feedback)
+        {
+            _lastFeedback = feedback;
+            _feedbackClearAt = Time.time + 1.1f;
+            NotifyChanged();
+        }
+
+        private void RefreshStatusTimers()
+        {
+            if (_lastFeedback != TackleFeedback.None &&
+                Time.time >= _feedbackClearAt)
+            {
+                _lastFeedback = TackleFeedback.None;
+                NotifyChanged();
+            }
+
+            if (Time.time < _nextUiRefreshAt)
+                return;
+
+            _nextUiRefreshAt = Time.time + 0.1f;
+
+            bool cooling =
+                TackleCooldownRemaining > 0f;
+
+            if (cooling || _hadCooldown)
+                NotifyChanged();
+
+            _hadCooldown = cooling;
+        }
+
+        private void NotifyChanged()
+        {
+            Changed?.Invoke();
+        }
+
+        // Solo para probar robos antes de implementar IA.
+        private void GiveBallToFirstAwayForTesting()
+        {
+            if (!_initialized ||
+                _tackleRunning ||
+                _phase.Current == MatchPhase.Finished)
+                return;
+
+            var match = _matchService.CurrentMatch;
+
+            if (match == null ||
+                match.Away.Players.Count == 0)
+                return;
+
+            int rivalId = match.Away.Players[0].Id;
+
+            if (!_actors.TryGetValue(
+                rivalId,
+                out PlayerMotor rival))
+                return;
+
+            _ballService.ReleaseBall();
+            _ball.StopBall();
+
+            if (!_ballService.TryTakePossession(rivalId))
+                return;
+
+            _ball.Follow(rival.transform);
+            _lastKicker = 0;
+
+            NotifyChanged();
+
+            Debug.Log(
+                $"Prueba W05: balon asignado a rival {rivalId}");
+        }
+
+#if UNITY_EDITOR
+        [ContextMenu("W05 / Dar balon al primer rival")]
+        private void DebugGiveBallToAway()
+        {
+            if (UnityEngine.Application.isPlaying)
+                GiveBallToFirstAwayForTesting();
+        }
+#endif
     }
 }
