@@ -7,10 +7,10 @@ namespace KickOffRivals.Domain.Models
     public sealed class MatchClock
     {
         public float RemainingSeconds { get; private set; }
-        public float FinalRushSeonds { get; }
+        public float FinalRushSeconds { get; }
         public bool IsFinished {  get; private set; }
 
-        public bool IsFinalRush => !IsFinished && RemainingSeconds <= FinalRushSeonds;
+        public bool IsFinalRush => !IsFinished && RemainingSeconds <= FinalRushSeconds;
 
         public event Action Changed;
         public event Action Completed;
@@ -26,6 +26,10 @@ namespace KickOffRivals.Domain.Models
             {
                 throw new ArgumentOutOfRangeException(nameof(finalRushSeconds));
             }
+
+            RemainingSeconds = durationSeconds;
+            FinalRushSeconds = finalRushSeconds;
+            IsFinished = false;
 
         }
 

@@ -41,6 +41,18 @@ namespace KickOffRivals.Composition
 
             var clock = new MatchClock(matchConfig.DurationSeconds, matchConfig.FinalRushSeconds);
 
+            Debug.Log(
+                $"[W06] Config: {matchConfig.name} | " +
+                $"Duracion: {matchConfig.DurationSeconds} | " +
+                $"FinalRush: {matchConfig.FinalRushSeconds} | " +
+                $"TimeScale: {Time.timeScale}");
+
+
+            Debug.Log(
+                $"[W06] Reloj creado con: " +
+                $"{clock.RemainingSeconds} segundos");
+
+
             _session = new MatchSessionService(clock,installer.PhaseMachine,navigation);
 
             _viewModel = new MatchSessionViewModel(_session);
