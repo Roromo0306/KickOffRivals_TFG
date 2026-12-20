@@ -831,6 +831,19 @@ namespace KickOffRivals.Composition
                 $"Prueba W05: balon asignado a rival {rivalId}");
         }
 
+        public void SetTackleCooldownMultiplier(float multiplier)
+        {
+            if (!_initialized || _tackles == null)
+                return;
+
+            _tackles.SetCooldownMultiplier(
+                multiplier,
+                UnityEngine.Time.time);
+
+            NotifyChanged();
+        }
+
+
 #if UNITY_EDITOR
         [ContextMenu("W05 / Dar balon al primer rival")]
         private void DebugGiveBallToAway()

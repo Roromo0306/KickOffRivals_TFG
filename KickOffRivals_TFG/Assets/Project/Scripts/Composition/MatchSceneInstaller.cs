@@ -54,8 +54,15 @@ namespace KickOffRivals.Composition
             new Dictionary<int, Transform>();
 
         private MatchPhaseMachine _phaseMachine;
+        private MovementService _movement;
+
         private int _controlledPlayerId;
         private bool _initialized;
+
+        // W06: acceso a los sistemas existentes.
+        public bool IsInitialized => _initialized;
+        public MatchPhaseMachine PhaseMachine => _phaseMachine;
+        public MovementService Movement => _movement;
 
         public void Initialize(IMatchService matchService)
         {
@@ -78,12 +85,11 @@ namespace KickOffRivals.Composition
 
             var match = matchService.CurrentMatch;
 
-            // Mismos limites para joystick y tackle.
             var bounds = new FieldBounds(
                 fieldHalfWidth,
                 fieldHalfDepth);
 
-            var movement = new MovementService(
+            _movement = new MovementService(
                 bounds,
                 movementSpeed);
 
@@ -94,13 +100,13 @@ namespace KickOffRivals.Composition
                 match.Home.Players,
                 homeSpawnPoints,
                 true,
-                movement);
+                _movement);
 
             SpawnTeam(
                 match.Away.Players,
                 awaySpawnPoints,
                 false,
-                movement);
+                _movement);
 
             _controlledPlayerId =
                 match.Home.Players[0].Id;
@@ -116,7 +122,6 @@ namespace KickOffRivals.Composition
                 return;
             }
 
-            // DI de comandos y modelo de lectura.
             var actionsViewModel =
                 new MatchActionsViewModel(
                     ballController,
@@ -127,6 +132,7 @@ namespace KickOffRivals.Composition
             _initialized = true;
 
             Debug.Log("Match FSM: Intro");
+
             StartCoroutine(StartPlayingAfterIntro());
         }
 
@@ -179,6 +185,7 @@ namespace KickOffRivals.Composition
                 if (renderer != null)
                 {
                     var block = new MaterialPropertyBlock();
+
                     renderer.GetPropertyBlock(block);
 
                     block.SetColor(
@@ -198,8 +205,8 @@ namespace KickOffRivals.Composition
             {
                 pair.Value.enabled =
                     pair.Key == playerId &&
-                    _phaseMachine.Current ==
-                    MatchPhase.Playing;
+                    _phaseMachine.Current == MatchPhase.Playing &&
+                    !ballController.IsTackling;
             }
         }
 
@@ -232,7 +239,8 @@ namespace KickOffRivals.Composition
             if (introSeconds > 0f)
                 yield return new WaitForSeconds(introSeconds);
 
-            _phaseMachine.TryChangeTo(MatchPhase.Playing);
+            _phaseMachine.TryChangeTo(
+                MatchPhase.Playing);
         }
 
         private void OnPhaseChanged(MatchPhase phase)
@@ -243,7 +251,8 @@ namespace KickOffRivals.Composition
             {
                 pair.Value.enabled =
                     phase == MatchPhase.Playing &&
-                    pair.Key == _controlledPlayerId;
+                    pair.Key == _controlledPlayerId &&
+                    !ballController.IsTackling;
             }
         }
 
@@ -256,7 +265,8 @@ namespace KickOffRivals.Composition
                 return;
 
             if (_phaseMachine.Current != MatchPhase.Finished)
-                _phaseMachine.TryChangeTo(MatchPhase.Finished);
+                _phaseMachine.TryChangeTo(
+                    MatchPhase.Finished);
 
             _phaseMachine.StateChanged -= OnPhaseChanged;
         }

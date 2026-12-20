@@ -5,6 +5,7 @@ namespace KickOffRivals.Application.FSM
         Intro,
         Playing,
         GoalReset,
+        Paused,
         Finished
     }
 }

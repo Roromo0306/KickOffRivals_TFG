@@ -1,5 +1,6 @@
 using System;
 using KickOffRivals.Application.Services;
+using KickOffRivals.Domain.Models;
 
 namespace KickOffRivals.Presentation.ViewModels
 {
@@ -20,7 +21,16 @@ namespace KickOffRivals.Presentation.ViewModels
 
             var result = matchService.LastResult;
 
-            Summary = result == null ? "No hay resultados" : $"Resultado provisional{result.HomeGoals} - {result.AwayGoals}";
+            if (result == null)
+            {
+                Summary = "No hay resultados";
+                return;
+            }
+
+            string outcome = !result.Winner.HasValue ? "DRAW" : result.Winner.Value == TeamSide.Home ? "VICTORY" : "DEFEAT";
+
+            Summary =$"{outcome}\n" + $"{result.HomeGoals} - {result.AwayGoals}";
+
         }
 
         public void BackToHome()

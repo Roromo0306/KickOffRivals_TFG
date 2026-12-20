@@ -7,17 +7,27 @@ namespace KickOffRivals.Application.Services
     {
         private readonly FieldBounds _bounds;
         private readonly float _speed;
+        private float _speedMultiplier = 1f;
 
         public MovementService(FieldBounds bounds, float speed)
         {
             _bounds = bounds ?? throw new ArgumentNullException(nameof(bounds));
 
-            if(float.IsNaN(speed) || float.IsInfinity(speed) || speed <= 0)
+            if (!IsPositiveFinite(speed))
             {
                 throw new ArgumentOutOfRangeException(nameof(speed));
             }
 
             _speed = speed;
+        }
+
+        public void SetSpeedMultiplier(float multiplier)
+        {
+            if (!IsPositiveFinite(multiplier))
+            {
+                throw new ArgumentOutOfRangeException(nameof(multiplier));
+            }
+            _speedMultiplier = multiplier;
         }
 
         public FieldPosition CalculateNext(FieldPosition current, float horizontal, float vertical, float deltaTime)
@@ -27,20 +37,23 @@ namespace KickOffRivals.Application.Services
                 throw new ArgumentException("Los valores de movimiento deben ser válidos");
             }
 
-            double magnitudeSquared = (double)horizontal * horizontal + (double)vertical * vertical;
+            double lengthSquared = (double)horizontal * horizontal + (double)vertical * vertical;
 
-            if(magnitudeSquared > 1.0)
+            if(lengthSquared > 1.0)
             {
-                double normalization = 1.0 / Math.Sqrt(magnitudeSquared);
+               float factor = (float)(1.0/Math.Sqrt(lengthSquared));
 
-                horizontal *= (float)normalization;
-                vertical *= (float)normalization;
+                horizontal *= factor;
+                vertical *= factor;
             }
+            float speed = _speed * _speedMultiplier;     
 
-            float nextX = current.X + horizontal * _speed * deltaTime;
-            float nextZ = current.Z + vertical * _speed * deltaTime;
+            return _bounds.Clamp(new FieldPosition(current.X + horizontal * speed * deltaTime, current.Z + vertical * speed * deltaTime));
+        }
 
-            return _bounds.Clamp(new FieldPosition(nextX, nextZ));
+        private static bool IsPositiveFinite(float value)
+        {
+            return value > 0f && !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
     }

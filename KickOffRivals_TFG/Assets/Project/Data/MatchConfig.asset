@@ -14,3 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   playersPerTeam: 3
   durationSeconds: 180
+  finalRushSeconds: 30
+  finalRushSpeedMultiplier: 1.5
+  finalRushCooldownMultiplier: 1

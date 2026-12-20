@@ -15,6 +15,8 @@ namespace KickOffRivals.Application.Services
 
         private readonly HashSet<int> _active = new HashSet<int>();
 
+        private float _cooldownMultiplier = 1f; 
+
         public TackleRules Rules => _rules;
 
         public TackleService(IMatchService match, IBallService ball,TackleRules rules)
@@ -24,6 +26,35 @@ namespace KickOffRivals.Application.Services
             _ball = ball ?? throw new ArgumentNullException(nameof(ball));
 
             _rules = rules ?? throw new ArgumentNullException(nameof(rules));
+        }
+
+        public void SetCooldownMultiplier(float multiplier, float now)
+        {
+            if (float.IsNaN(multiplier) || float.IsInfinity(multiplier) || multiplier <= 0f || float.IsNaN(now) || float.IsInfinity(now))
+            {
+                throw new ArgumentOutOfRangeException(nameof(multiplier));
+            }
+
+            if (Math.Abs(multiplier - _cooldownMultiplier) < 0.0001f)
+            {
+                return;
+            }
+
+            float ratio = multiplier / _cooldownMultiplier;
+
+            var playerIds = new List<int>(_readyAt.Keys);
+
+            foreach (int id in playerIds)
+            {
+                float readyAt = _readyAt[id];
+
+                if (readyAt > now)
+                {
+                    _readyAt[id] = now + (readyAt - now) * ratio;
+                }
+            }
+
+            _cooldownMultiplier = multiplier;
         }
 
         public float GetCooldownRemaining(int playerId,float now)
