@@ -15,6 +15,7 @@ namespace KickOffRivals.Infrastructure.Unity
         private CharacterController _controller;
         private IInputReader _input;
         private MovementService _movementService;
+        private float _abilitySpeedMultiplier = 1f;
 
         private void Awake()
         {
@@ -42,7 +43,7 @@ namespace KickOffRivals.Infrastructure.Unity
 
             var current = new FieldPosition(position.x, position.z);
 
-            FieldPosition next = _movementService.CalculateNext(current, _input.Horizontal, _input.Vertical, Time.deltaTime);
+            FieldPosition next = _movementService.CalculateNext(current, _input.Horizontal, _input.Vertical, Time.deltaTime, _abilitySpeedMultiplier);
 
             Vector3 displacement = new Vector3(next.X - current.X, 0f, next.Z - current.Z);
 
@@ -56,6 +57,16 @@ namespace KickOffRivals.Infrastructure.Unity
             Quaternion targetRotation = Quaternion.LookRotation(displacement.normalized, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Mathf.Clamp01(rotationSpeed * Time.deltaTime));
 
+        }
+
+        public void SetAbilitySpeedMultiplier(float multiplier)
+        {
+            if(multiplier <= 0f || float.IsNaN(multiplier) || float.IsInfinity(multiplier))
+            {
+                throw new ArgumentOutOfRangeException(nameof(multiplier));
+            }
+
+            _abilitySpeedMultiplier = multiplier;
         }
     }
 }

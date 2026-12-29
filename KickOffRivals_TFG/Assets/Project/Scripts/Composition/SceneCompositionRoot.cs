@@ -16,6 +16,9 @@ namespace KickOffRivals.Composition
 
         [SerializeField] private MatchSessionController matchSessionController;
 
+        [SerializeField] private Character01AbilityController character01AbilityController;
+
+
         private bool _initialized;
 
         public void Initialize(INavigationService navigation, IMatchService matchService)
@@ -59,6 +62,18 @@ namespace KickOffRivals.Composition
                     return;
                 }
             }
+
+
+            if (character01AbilityController == null ||
+                !character01AbilityController.Initialize(
+                    matchService,
+                    matchSceneInstaller))
+            {
+                Debug.LogError(
+                    "No se pudo inicializar Character01.");
+                return;
+            }
+
 
             if (resultsView != null)
             {

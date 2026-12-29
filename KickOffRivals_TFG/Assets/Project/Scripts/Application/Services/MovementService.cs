@@ -30,7 +30,7 @@ namespace KickOffRivals.Application.Services
             _speedMultiplier = multiplier;
         }
 
-        public FieldPosition CalculateNext(FieldPosition current, float horizontal, float vertical, float deltaTime)
+        public FieldPosition CalculateNext(FieldPosition current, float horizontal, float vertical, float deltaTime, float personalSpeedMultiplier = 1f)
         {
             if (float.IsNaN(horizontal) || float.IsInfinity(horizontal) || float.IsNaN(vertical) || float.IsInfinity(vertical) || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime < 0f)
             {
@@ -46,7 +46,7 @@ namespace KickOffRivals.Application.Services
                 horizontal *= factor;
                 vertical *= factor;
             }
-            float speed = _speed * _speedMultiplier;     
+            float speed = _speed * _speedMultiplier * personalSpeedMultiplier;     
 
             return _bounds.Clamp(new FieldPosition(current.X + horizontal * speed * deltaTime, current.Z + vertical * speed * deltaTime));
         }

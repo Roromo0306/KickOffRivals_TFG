@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,9 +9,7 @@ using KickOffRivals.Infrastructure.Unity;
 
 namespace KickOffRivals.Composition
 {
-    public sealed class MatchBallController : MonoBehaviour,
-        IMatchActionService,
-        IMatchActionReadModel
+    public sealed class MatchBallController : MonoBehaviour, IMatchActionService, IMatchActionReadModel
     {
         [Header("Balon y porterias")]
         [SerializeField] private BallPresenter ballPrefab;
@@ -86,6 +83,11 @@ namespace KickOffRivals.Composition
         private float _nextUiRefreshAt;
         private bool _hadCooldown;
 
+        private IMatchAbilityBridge _abilityBridge;
+
+        private int _pendingPasserId;
+        private bool _pendingPassEmpowered;
+
         public event Action Changed;
 
         public bool ControlledPlayerHasBall
@@ -94,29 +96,30 @@ namespace KickOffRivals.Composition
             {
                 var match = _matchService?.CurrentMatch;
 
-                return _initialized &&
-                       match != null &&
-                       match.Ball.OwnerPlayerId ==
-                       _controlledHomePlayerId;
+                return _initialized && match != null && match.Ball.OwnerPlayerId == _controlledHomePlayerId;
             }
         }
 
         public bool IsTackling => _tackleRunning;
 
-        public float TackleCooldownRemaining =>
-            _tackles == null
-                ? 0f
-                : _tackles.GetCooldownRemaining(
-                    _controlledHomePlayerId,
-                    Time.time);
+        public float TackleCooldownRemaining => _tackles == null ? 0f : _tackles.GetCooldownRemaining(_controlledHomePlayerId, Time.time);
 
-        public float TackleCooldownDuration =>
-            _tackleRules == null
-                ? tackleCooldown
-                : _tackleRules.CooldownSeconds;
+        public float TackleCooldownDuration => _tackleRules == null ? tackleCooldown : _tackleRules.CooldownSeconds;
 
-        public TackleFeedback LastTackleFeedback =>
-            _lastFeedback;
+        public TackleFeedback LastTackleFeedback => _lastFeedback;
+
+        public int ControlledHomePlayerId => _controlledHomePlayerId;
+
+        public void ConfigureAbilityBridge(IMatchAbilityBridge bridge)
+        {
+            _abilityBridge = bridge;
+        }
+
+        private void ClearPendingPass()
+        {
+            _pendingPasserId = 0;
+            _pendingPassEmpowered = false;
+        }
 
         public bool Initialize(
             IMatchService matchService,
@@ -234,9 +237,7 @@ namespace KickOffRivals.Composition
 
             Vector3 ballPosition = _ball.transform.position;
 
-            if (Mathf.Abs(ballPosition.x) > 16f ||
-                Mathf.Abs(ballPosition.z) > 9f ||
-                ballPosition.y < -2f)
+            if (Mathf.Abs(ballPosition.x) > 16f || Mathf.Abs(ballPosition.z) > 9f || ballPosition.y < -2f)
             {
                 _ball.ResetToCenter();
 
@@ -274,6 +275,18 @@ namespace KickOffRivals.Composition
 
             _ball.Follow(_actors[nearestId].transform);
 
+            if (_pendingPasserId != 0)
+            {
+                _abilityBridge?.NotifyBallReceived(
+                    _pendingPasserId,
+                    nearestId,
+                    _pendingPassEmpowered,
+                    Time.time);
+
+                ClearPendingPass();
+            }
+
+
             if (IsHomePlayer(match, nearestId))
             {
                 _controlledHomePlayerId = nearestId;
@@ -282,6 +295,7 @@ namespace KickOffRivals.Composition
 
             _lastKicker = 0;
             NotifyChanged();
+            ClearPendingPass();
 
             Debug.Log($"Posesion: jugador {nearestId}");
         }
@@ -351,14 +365,10 @@ namespace KickOffRivals.Composition
         // PASS normal.
         public bool TryPass()
         {
-            if (!TryGetCarrier(
-                out int owner,
-                out PlayerMotor actor))
+            if (!TryGetCarrier(out int owner, out PlayerMotor actor))
                 return false;
 
-            return ExecutePass(
-                owner,
-                actor.transform.forward);
+            return ExecutePass(owner, actor.transform.forward);
         }
 
         // PASS apuntado.
@@ -380,25 +390,33 @@ namespace KickOffRivals.Composition
             return ExecutePass(owner, direction);
         }
 
-        private bool ExecutePass(
-            int owner,
-            Vector3 direction)
+        private bool ExecutePass(int owner, Vector3 direction)
         {
             direction.y = 0f;
 
             if (direction.sqrMagnitude < 0.0001f)
+            {
                 return false;
+            }
 
             direction.Normalize();
 
-            if (!_actions.TryPass(
-                owner,
-                direction.x,
-                direction.z,
-                out BallKick kick))
+            if (!_actions.TryPass(owner, direction.x, direction.z, out BallKick kick))
                 return false;
 
             _ball.Kick(kick, false);
+
+            float speedMultiplier = _abilityBridge?.ConsumePassMultiplier(owner, Time.time) ?? 1f;
+
+            if (speedMultiplier > 1f)
+            {
+                kick = new BallKick(kick.DirectionX, kick.DirectionZ, kick.Speed * speedMultiplier);
+            }
+
+            _pendingPasserId = owner;
+            _pendingPassEmpowered = speedMultiplier > 1f;
+
+
             LockKicker(owner, false);
             NotifyChanged();
 
@@ -408,14 +426,10 @@ namespace KickOffRivals.Composition
         // SHOOT normal.
         public bool TryShoot()
         {
-            if (!TryGetCarrier(
-                out int owner,
-                out PlayerMotor actor))
+            if (!TryGetCarrier(out int owner, out PlayerMotor actor))
                 return false;
 
-            return ExecuteShoot(
-                owner,
-                actor.transform.forward);
+            return ExecuteShoot(owner, actor.transform.forward);
         }
 
         // SHOOT apuntado.
@@ -599,30 +613,21 @@ namespace KickOffRivals.Composition
             NotifyChanged();
         }
 
-        private bool TryHitOpponent(
-            int attackerId,
-            PlayerMotor attacker,
-            Vector3 direction)
+        private bool TryHitOpponent(int attackerId, PlayerMotor attacker, Vector3 direction)
         {
             var match = _matchService.CurrentMatch;
 
-            if (match == null ||
-                !match.Ball.OwnerPlayerId.HasValue)
+            if (match == null || !match.Ball.OwnerPlayerId.HasValue)
                 return false;
 
-            int victimId =
-                match.Ball.OwnerPlayerId.Value;
+            int victimId = match.Ball.OwnerPlayerId.Value;
 
-            if (!_actors.TryGetValue(
-                victimId,
-                out PlayerMotor victim))
+            if (!_actors.TryGetValue(victimId,out PlayerMotor victim))
                 return false;
 
-            Vector3 attackerPosition =
-                attacker.transform.position;
+            Vector3 attackerPosition = attacker.transform.position;
 
-            Vector3 victimPosition =
-                victim.transform.position;
+            Vector3 victimPosition = victim.transform.position;
 
             bool stolen = _tackles.TrySteal(
                 attackerId,
@@ -636,6 +641,8 @@ namespace KickOffRivals.Composition
                 direction.x,
                 direction.z);
 
+            _abilityBridge?.NotifySuccessfulTackle(attackerId, Time.time);
+
             if (!stolen)
                 return false;
 
@@ -646,8 +653,7 @@ namespace KickOffRivals.Composition
 
             SetFeedback(TackleFeedback.Success);
 
-            Debug.Log(
-                $"Tackle correcto: {attackerId} roba a {victimId}");
+            Debug.Log($"Tackle correcto: {attackerId} roba a {victimId}");
 
             return true;
         }
@@ -736,6 +742,7 @@ namespace KickOffRivals.Composition
             _ball.StopBall();
 
             StartCoroutine(ResetAfterGoal());
+            ClearPendingPass();
             NotifyChanged();
 
             return true;

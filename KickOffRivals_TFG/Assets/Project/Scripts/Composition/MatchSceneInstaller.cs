@@ -18,13 +18,9 @@ namespace KickOffRivals.Composition
         [SerializeField] private Transform actorsParent;
         [SerializeField] private VirtualJoystickView joystick;
 
-        [SerializeField]
-        private Transform[] homeSpawnPoints =
-            new Transform[3];
+        [SerializeField] private Transform[] homeSpawnPoints = new Transform[3];
 
-        [SerializeField]
-        private Transform[] awaySpawnPoints =
-            new Transform[3];
+        [SerializeField] private Transform[] awaySpawnPoints = new Transform[3];
 
         [Header("Movimiento")]
         [SerializeField] private float movementSpeed = 6f;
@@ -35,23 +31,17 @@ namespace KickOffRivals.Composition
         [SerializeField] private float introSeconds = 1f;
 
         [Header("Colores")]
-        [SerializeField]
-        private Color homeColor =
-            new Color(0.15f, 0.55f, 1f);
+        [SerializeField]private Color homeColor = new Color(0.15f, 0.55f, 1f);
 
-        [SerializeField]
-        private Color awayColor =
-            new Color(1f, 0.35f, 0.25f);
+        [SerializeField]private Color awayColor = new Color(1f, 0.35f, 0.25f);
 
         [Header("W04 - Balon y acciones")]
         [SerializeField] private MatchBallController ballController;
         [SerializeField] private MatchActionsView matchActionsView;
 
-        private readonly Dictionary<int, PlayerMotor> _actors =
-            new Dictionary<int, PlayerMotor>();
+        private readonly Dictionary<int, PlayerMotor> _actors = new Dictionary<int, PlayerMotor>();
 
-        private readonly Dictionary<int, Transform> _spawns =
-            new Dictionary<int, Transform>();
+        private readonly Dictionary<int, Transform> _spawns = new Dictionary<int, Transform>();
 
         private MatchPhaseMachine _phaseMachine;
         private MovementService _movement;
@@ -63,6 +53,8 @@ namespace KickOffRivals.Composition
         public bool IsInitialized => _initialized;
         public MatchPhaseMachine PhaseMachine => _phaseMachine;
         public MovementService Movement => _movement;
+        public IReadOnlyDictionary<int, PlayerMotor> Actors => _actors;
+
 
         public void Initialize(IMatchService matchService)
         {

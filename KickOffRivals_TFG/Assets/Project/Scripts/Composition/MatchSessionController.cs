@@ -16,6 +16,10 @@ namespace KickOffRivals.Composition
         [Header("Sistemas existentes")]
         [SerializeField] private MatchBallController ballController;
 
+        [Header("Habilidades")]
+        [SerializeField] private Character01AbilityController character01AbilityController;
+
+
         private MatchSessionService _session;
         private MatchSessionViewModel _viewModel;
         private MatchSceneInstaller _installer;
@@ -105,6 +109,15 @@ namespace KickOffRivals.Composition
             _installer.Movement.SetSpeedMultiplier(_rushApplied ? matchConfig.FinalRushSpeedMultiplier : 1f);
 
             ballController.SetTackleCooldownMultiplier(_rushApplied ? matchConfig.FinalRushCooldownMultiplier : 1f);
+
+            if (character01AbilityController != null)
+            {
+                character01AbilityController.SetCooldownMultiplier(
+                    _rushApplied
+                        ? matchConfig.FinalRushCooldownMultiplier
+                        : 1f);
+            }
+
         }
 
         private void OnDestroy()

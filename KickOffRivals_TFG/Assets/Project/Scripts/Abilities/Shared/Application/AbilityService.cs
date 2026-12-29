@@ -7,14 +7,14 @@ namespace KickOffRivals.Application.Services
     public sealed class AbilityService
     {
 
-        private readonly AbilityTRuntimeModel _state;
+        private readonly AbilityRuntimeModel _state;
         private readonly float _normalCooldown;
 
         private float _cooldownMultiplier = 1f;
 
-        public float UltimaCharge01 => _state.UltimateCharge01;
+        public float UltimateCharge01 => _state.UltimateCharge01;
 
-        public AbilityService(AbilityTRuntimeModel state, float normalCooldown)
+        public AbilityService(AbilityRuntimeModel state, float normalCooldown)
         {
             _state = state ?? throw new ArgumentNullException(nameof(state));
 
