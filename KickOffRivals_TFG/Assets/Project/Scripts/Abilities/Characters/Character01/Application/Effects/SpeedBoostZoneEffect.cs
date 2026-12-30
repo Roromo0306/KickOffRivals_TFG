@@ -22,12 +22,23 @@ namespace KickOffRivals.Application.Services
 
         public void Activate(float now, FieldPosition origin)
         {
-            // El centro no se modifica mientras esta activa.
+            // Posesion inicial de la zona al activarse
             Center = origin;
 
             _expiresAt = now + _settings.ZoneDuration;
 
             _activated = true;
+        }
+
+        public void UpdateCenter(FieldPosition newCenter, float now)
+        {
+            if (!IsActive(now))
+            {
+                return;
+
+            }
+
+            Center = newCenter;
         }
 
         public bool IsActive(float now)

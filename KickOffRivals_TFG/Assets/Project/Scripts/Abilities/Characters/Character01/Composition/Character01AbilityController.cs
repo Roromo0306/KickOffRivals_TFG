@@ -101,7 +101,7 @@ namespace KickOffRivals.Composition
             return true;
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (!_initialized || _match?.CurrentMatch == null)
             {
@@ -117,6 +117,26 @@ namespace KickOffRivals.Composition
             {
                 CollectNearbyOrbs();
             }
+
+
+            if (_kit.IsUltimateActive(now))
+            {
+                if (_actors.TryGetValue(_characterId,out PlayerMotor characterMotor) && characterMotor != null)
+                {
+                    Vector3 position = characterMotor.transform.position;
+
+                    // Actualizamos el centro real del efecto.
+                    _kit.UpdateUltimateCenter(now, new FieldPosition(position.x, position.z));
+
+                    // Movemos el circulo visual al nuevo centro.
+                    zoneView.ShowAt(_kit.UltimateCenter, _kit.UltimateRadius);
+                }
+            }
+            else
+            {
+                zoneView.Hide();
+            }
+
 
             // Aplicamos las mejoras solo al equipo Home.
             foreach (var player in _match.CurrentMatch.Home.Players)

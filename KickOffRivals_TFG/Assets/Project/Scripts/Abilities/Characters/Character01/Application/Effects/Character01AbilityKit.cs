@@ -173,6 +173,11 @@ namespace KickOffRivals.Application.Services
             return true;
         }
 
+        public void UpdateUltimateCenter(float now, FieldPosition position)
+        {
+            _ultimate.UpdateCenter(position, now);
+        }
+
         public float GetSpeedMultiplier(int playerId, FieldPosition position, float now)
         {
             float receiverBuff = _normal.GetReceiverMultiplier(playerId, now);
