@@ -65,19 +65,13 @@ namespace KickOffRivals.Composition
                 {
                     return;
                 }
+
+                if (character01AbilityController == null || !character01AbilityController.Initialize(matchService, matchSceneInstaller))
+                {
+                    Debug.LogError("No se pudo inicializar Character01.");
+                    return;
+                }
             }
-
-
-            if (character01AbilityController == null ||
-                !character01AbilityController.Initialize(
-                    matchService,
-                    matchSceneInstaller))
-            {
-                Debug.LogError(
-                    "No se pudo inicializar Character01.");
-                return;
-            }
-
 
             if (resultsView != null)
             {

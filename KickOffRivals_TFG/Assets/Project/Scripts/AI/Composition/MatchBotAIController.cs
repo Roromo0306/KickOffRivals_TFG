@@ -165,8 +165,9 @@ namespace KickOffRivals.AI.Composition
 
         private bool IsHumanControlled(RuntimeBot bot)
         {
-            return bot.Side == TeamSide.Home && bot.PlayerId == ballController.ControlledHomePlayerId;
+            return bot.Side == TeamSide.Home && bot.PlayerId == _installer.HumanPlayerId;
         }
+
 
         private void EvaluateBots()
         {
@@ -179,7 +180,7 @@ namespace KickOffRivals.AI.Composition
                 return;
             }
 
-            int humanId = ballController.ControlledHomePlayerId;
+            int humanId = _installer.HumanPlayerId;
 
             Vector3 ballPosition = ballTransform.position;
 

@@ -293,11 +293,7 @@ namespace KickOffRivals.Composition
             }
 
 
-            if (IsHomePlayer(match, nearestId))
-            {
-                _controlledHomePlayerId = nearestId;
-                _selectPlayer(nearestId);
-            }
+          
 
             _lastKicker = 0;
             NotifyChanged();

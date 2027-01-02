@@ -53,6 +53,8 @@ namespace KickOffRivals.Composition
         public bool IsInitialized => _initialized;
         public MatchPhaseMachine PhaseMachine => _phaseMachine;
         public MovementService Movement => _movement;
+        public int HumanPlayerId => _controlledPlayerId;
+
         public IReadOnlyDictionary<int, PlayerMotor> Actors => _actors;
 
 
@@ -100,8 +102,7 @@ namespace KickOffRivals.Composition
                 false,
                 _movement);
 
-            _controlledPlayerId =
-                match.Home.Players[0].Id;
+            _controlledPlayerId = match.Home.Players[0].Id;
 
             if (!ballController.Initialize(
                 matchService,
@@ -189,18 +190,20 @@ namespace KickOffRivals.Composition
             }
         }
 
+
         private void SelectControlledPlayer(int playerId)
         {
-            _controlledPlayerId = playerId;
-
+            // El control humano se fija al comenzar el partido.
+            // Una nueva posesion no cambia al jugador controlado.
             foreach (var pair in _actors)
             {
                 pair.Value.enabled =
-                    pair.Key == playerId &&
+                    pair.Key == _controlledPlayerId &&
                     _phaseMachine.Current == MatchPhase.Playing &&
                     !ballController.IsTackling;
             }
         }
+
 
         private void ResetPlayersToKickoff()
         {
@@ -223,7 +226,6 @@ namespace KickOffRivals.Composition
                 controller.enabled = true;
             }
 
-            _controlledPlayerId = 1;
         }
 
         private IEnumerator StartPlayingAfterIntro()
