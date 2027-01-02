@@ -5,39 +5,53 @@ namespace KickOffRivals.AI.Application
 {
     public sealed class BotTeamCoordinator
     {
+
         public BotTacticalState ChooseState(BotContext context)
         {
-            //Si el propio bot tiene el balon ataca
-            if(context.BallOwnerId == context.Self.Id)
+            // El propietario ataca.
+            if (context.BallOwnerId == context.Self.Id)
             {
                 return BotTacticalState.Attack;
             }
 
-            //Si lo tiene un compañero, busca apoyo
+            // Si nuestro equipo tiene el balón, los compañeros buscan desmarcarse.
             if (context.TeamHasBall)
             {
                 return BotTacticalState.Support;
             }
 
-            //Si el balon es libre o rival, solo un bot del equipo persigue directamente
-            int pursuerId = FindClosestAvailableBot(context);
+            // Sin posesión: un jugador recupera, otro le apoya y el resto defiende.
+            FindRecoveryRoles(context, out int recoverId, out int supportId);
 
-            return pursuerId == context.Self.Id ? BotTacticalState.Recover : BotTacticalState.Defend;
+            if (context.Self.Id == recoverId)
+            {
+                return BotTacticalState.Recover;
+            }
+
+            if (context.Self.Id == supportId)
+            {
+                return BotTacticalState.Support;
+            }
+
+            return BotTacticalState.Defend;
         }
 
-        private static int FindClosestAvailableBot(BotContext context)
+        private static void FindRecoveryRoles(BotContext context, out int recoverId, out int supportId)
         {
-            int chosenId = 0;
-            float bestDistance = float.MaxValue;
+            recoverId = 0;
+            supportId = 0;
 
-            foreach(var player in context.Players)
+            float firstDistance = float.MaxValue;
+            float secondDistance = float.MaxValue;
+
+            foreach (var player in context.Players)
             {
-                if(player.Side != context.Self.Side)
+                if (player.Side != context.Self.Side)
                 {
                     continue;
                 }
 
-                //El futbolista controlado por el player, no recibe instrucciones de IA
+                // Nunca asignar tareas a Character01, que pertenece al jugador humano.
                 if (player.Id == context.HumanPlayerId)
                 {
                     continue;
@@ -45,15 +59,28 @@ namespace KickOffRivals.AI.Application
 
                 float distance = DistanceSquared(player.Position, context.BallPosition);
 
-                if(distance < bestDistance || (distance == bestDistance && (chosenId == 0 || player.Id < chosenId)))
+                bool isFirst = distance < firstDistance || (distance == firstDistance && (recoverId == 0 || player.Id < recoverId));
+
+                if (isFirst)
                 {
-                    bestDistance = distance;
-                    chosenId = player.Id;
+                    secondDistance = firstDistance;
+                    supportId = recoverId;
+
+                    firstDistance = distance;
+                    recoverId = player.Id;
+                    continue;
+                }
+
+                bool isSecond = distance < secondDistance || (distance == secondDistance && (supportId == 0 || player.Id < supportId));
+
+                if (isSecond)
+                {
+                    secondDistance = distance;
+                    supportId = player.Id;
                 }
             }
-
-            return chosenId;
         }
+
 
         private static float DistanceSquared(FieldPosition a, FieldPosition b)
         {

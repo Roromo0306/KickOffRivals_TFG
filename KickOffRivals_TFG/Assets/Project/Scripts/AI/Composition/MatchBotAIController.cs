@@ -50,6 +50,9 @@ namespace KickOffRivals.AI.Composition
         private bool _initialized;
         private float _nextDecisionAt;
 
+        private int? _lastObservedBallOwnerId;
+        private bool _hasObservedBallOwner;
+
         private UtilityBotPolicy _utilityPolicy;
         private float _nextUtilityLogAt;
 
@@ -169,14 +172,26 @@ namespace KickOffRivals.AI.Composition
                 return;
             }
 
+
             float now = Time.time;
 
-            if (now >= _nextDecisionAt)
+            int? currentOwnerId = _matchService.CurrentMatch.Ball.OwnerPlayerId;
+
+            bool possessionChanged = !_hasObservedBallOwner || currentOwnerId != _lastObservedBallOwnerId;
+
+            // Recalcular inmediatamente si cambia la posesion o termina el intervalo.
+            if (possessionChanged || now >= _nextDecisionAt)
             {
                 EvaluateBots();
 
-                _nextDecisionAt = now + _settings.DecisionInterval;
+                float interval = currentOwnerId.HasValue ? _settings.DecisionInterval : config.FreeBallDecisionInterval;
+
+                _nextDecisionAt = now + interval;
             }
+
+            _lastObservedBallOwnerId = currentOwnerId;
+            _hasObservedBallOwner = true;
+
 
             foreach (RuntimeBot bot in _bots.Values)
             {

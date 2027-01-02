@@ -182,45 +182,78 @@ namespace KickOffRivals.AI.Application
             }
         }
 
+
         private void AddSupportOptions(
             BotContext context,
             UtilityCandidateSet result)
         {
-            if (!context.BallOwnerId.HasValue ||
-                !context.TryGetPlayer(
+            bool offensiveSupport = context.TeamHasBall;
+
+            // Si hay posesion aliada, apoyamos al portador.
+            // Si no, apoyamos cerca del balon.
+            FieldPosition anchor = context.BallPosition;
+
+            if (offensiveSupport &&
+                context.BallOwnerId.HasValue &&
+                context.TryGetPlayer(
                     context.BallOwnerId.Value,
                     out BotPlayerSnapshot carrier))
             {
-                result.Rejected.Add(
-                    "Support: no hay portador valido");
-                return;
+                anchor = carrier.Position;
             }
 
-            UtilityMetrics.Direction(
-                carrier.Position,
-                context.OpponentGoal,
-                out float dx,
-                out float dz);
+            float dx;
+            float dz;
 
-            // Ofrecemos dos alternativas de desmarque.
+            if (offensiveSupport)
+            {
+                // Desmarque hacia la porteria rival.
+                UtilityMetrics.Direction(
+                    anchor,
+                    context.OpponentGoal,
+                    out dx,
+                    out dz);
+            }
+            else
+            {
+                // Cobertura por detras del balon.
+                // Avanza con el recuperador sin abandonarlo.
+                UtilityMetrics.Direction(
+                    context.OpponentGoal,
+                    anchor,
+                    out dx,
+                    out dz);
+            }
+
+            float forwardDistance = offensiveSupport
+                ? _settings.SupportLead
+                : _settings.SupportLead * 0.6f;
+
+            float lateralDistance = offensiveSupport
+                ? _settings.SupportLateral
+                : _settings.SupportLateral * 0.8f;
+
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1f : 1f;
 
                 var target = new FieldPosition(
-                    carrier.Position.X +
-                    dx * _settings.SupportLead -
-                    dz * _settings.SupportLateral * side,
+                    anchor.X +
+                    dx * forwardDistance -
+                    dz * lateralDistance * side,
 
-                    carrier.Position.Z +
-                    dz * _settings.SupportLead +
-                    dx * _settings.SupportLateral * side);
+                    anchor.Z +
+                    dz * forwardDistance +
+                    dx * lateralDistance * side);
 
                 float openSpace = UtilityMetrics.OpenSpace(
-                    context, target, _settings.PressureRange);
+                    context,
+                    target,
+                    _settings.PressureRange);
 
                 float separation = UtilityMetrics.TeamSeparation(
-                    context, target,
+                    context,
+                    target,
                     _settings.SupportLateral * 1.5f);
 
                 float preferredSide =
@@ -228,19 +261,21 @@ namespace KickOffRivals.AI.Application
                         ? 1f
                         : 0.6f;
 
-                float teamScore =
+                float teamwork =
                     separation * 0.5f +
                     preferredSide * 0.5f;
 
                 result.Valid.Add(new UtilityOption(
                     i == 0 ? "support:left" : "support:right",
+
                     BotDecision.MoveTo(target),
+
                     new UtilityFactors(
-                        0.65f,
+                        offensiveSupport ? 0.65f : 0.55f,
                         openSpace,
                         0.85f,
-                        teamScore,
-                        0.6f)));
+                        teamwork,
+                        offensiveSupport ? 0.6f : 0.8f)));
             }
         }
 

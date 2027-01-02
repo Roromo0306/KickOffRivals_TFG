@@ -1,8 +1,6 @@
-
 using System;
 using KickOffRivals.AI.Domain;
 using KickOffRivals.Domain.Models;
-using PlasticPipe.PlasticProtocol.Messages;
 
 namespace KickOffRivals.AI.Application
 {

@@ -71,6 +71,20 @@ namespace KickOffRivals.Composition
                     Debug.LogError("No se pudo inicializar Character01.");
                     return;
                 }
+
+
+                if (character01AbilityController == null || !character01AbilityController.Initialize(matchService, matchSceneInstaller))
+                {
+                    Debug.LogError("No se pudo inicializar Character01.");
+                    return;
+                }
+
+                if (matchBotAIController == null || !matchBotAIController.Initialize(matchService, matchSceneInstaller))
+                {
+                    Debug.LogError("W08: no se pudo inicializar la IA.");
+                    return;
+                }
+
             }
 
             if (resultsView != null)
@@ -79,15 +93,6 @@ namespace KickOffRivals.Composition
             }
 
             _initialized = true;
-
-            character01AbilityController.Initialize(matchService, matchSceneInstaller);
-
-
-            if (matchBotAIController == null || !matchBotAIController.Initialize(matchService, matchSceneInstaller))
-            {
-                Debug.LogError("W08: no se pudo inicializar la IA.");
-                return;
-            }
 
         }
     }

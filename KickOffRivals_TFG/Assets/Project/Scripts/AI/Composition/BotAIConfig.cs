@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using KickOffRivals.AI.Domain;
 
@@ -9,6 +8,10 @@ namespace KickOffRivals.AI.Composition
     {
         [Header("Decisiones")]
         [SerializeField, Min(0.05f)] private float decisionInterval = 0.25f;
+
+        [SerializeField, Min(0.05f)] private float freeBallDecisionInterval = 0.10f;
+
+        public float FreeBallDecisionInterval => freeBallDecisionInterval;
 
         [SerializeField, Min(0.1f)] private float actionInterval = 1f;
 
