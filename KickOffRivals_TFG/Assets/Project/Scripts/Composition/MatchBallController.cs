@@ -1011,6 +1011,14 @@ namespace KickOffRivals.Composition
         }
 
 
+        public bool IsBotTackleReady(
+            int playerId,
+            float now)
+        {
+            return _botTackleService != null &&
+                   _botTackleService.IsReady(playerId, now);
+        }
+
 
 #if UNITY_EDITOR
         [ContextMenu("W05 / Dar balon al primer rival")]

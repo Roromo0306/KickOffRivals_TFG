@@ -35,6 +35,9 @@ namespace KickOffRivals.AI.Composition
 
             public BotDecision Decision;
             public float NextActionAt;
+
+            public BotAiMetrics Metrics;
+
         }
 
         private readonly Dictionary<int, RuntimeBot> _bots = new Dictionary<int, RuntimeBot>();
@@ -46,6 +49,15 @@ namespace KickOffRivals.AI.Composition
 
         private bool _initialized;
         private float _nextDecisionAt;
+
+        private UtilityBotPolicy _utilityPolicy;
+        private float _nextUtilityLogAt;
+
+        // Guardamos posiciones anteriores para calcular velocidades aproximadas de los futbolistas.
+        private readonly Dictionary<int, FieldPosition> _previousPositions = new Dictionary<int, FieldPosition>();
+
+        private float _previousSnapshotTime = -1f;
+
 
         public bool Initialize(IMatchService matchService, MatchSceneInstaller installer)
         {
@@ -72,9 +84,23 @@ namespace KickOffRivals.AI.Composition
             _matchService = matchService;
             _installer = installer;
             _phase = installer.PhaseMachine;
+
             _settings = config.CreateSettings();
 
-            var policy = new BasicBotPolicy(_settings);
+            IBotPolicy policy;
+
+            if (config.UseUtilityAI)
+            {
+                _utilityPolicy = new UtilityBotPolicy(new WeightedUtilitySelector(_settings, config.CreateUtilitySettings()));
+
+                policy = _utilityPolicy;
+            }
+            else
+            {
+                _utilityPolicy = null;
+                policy = new BasicBotPolicy(_settings);
+            }
+
             var coordinator = new BotTeamCoordinator();
 
             MatchModel match = _matchService.CurrentMatch;
@@ -128,7 +154,8 @@ namespace KickOffRivals.AI.Composition
                     Brain = new BotBrain(policy, coordinator),
                     Movement = movement,
                     Decision = BotDecision.Wait(),
-                    NextActionAt = 0f
+                    NextActionAt = 0f,
+                    Metrics = new BotAiMetrics()
                 };
             }
 
@@ -180,6 +207,13 @@ namespace KickOffRivals.AI.Composition
                 return;
             }
 
+            foreach (BotPlayerSnapshot snapshot in snapshots)
+            {
+                _previousPositions[snapshot.Id] = snapshot.Position;
+            }
+
+            _previousSnapshotTime = Time.time;
+
             int humanId = _installer.HumanPlayerId;
 
             Vector3 ballPosition = ballTransform.position;
@@ -193,6 +227,8 @@ namespace KickOffRivals.AI.Composition
             {
                 ballFieldPosition = owner.Position;
             }
+
+            bool logUtility = _utilityPolicy != null && config.ShowUtilityScores && Time.time >= _nextUtilityLogAt;
 
             foreach (RuntimeBot bot in _bots.Values)
             {
@@ -213,6 +249,7 @@ namespace KickOffRivals.AI.Composition
 
                 Transform opponentGoal = home ? awayGoalMarker : homeGoalMarker;
 
+
                 var context = new BotContext(
                     self,
                     snapshots,
@@ -221,10 +258,32 @@ namespace KickOffRivals.AI.Composition
                     ownerId,
                     ballFieldPosition,
                     ToFieldPosition(ownGoal.position),
-                    ToFieldPosition(opponentGoal.position));
+                    ToFieldPosition(opponentGoal.position),
+
+                    // Puede ejecutar pase, tiro o tackle solo si ha terminado el intervalo de accion.
+                    Time.time >= bot.NextActionAt,
+
+                    // Disponibilidad individual del tackle.
+                    ballController.IsBotTackleReady(bot.PlayerId, Time.time));
 
                 bot.Decision = bot.Brain.Think(context);
+
+
+                bot.Metrics.RecordDecision(bot.Decision.Action);
+
+                if (logUtility && _utilityPolicy.TryGetReport(bot.PlayerId, out UtilityDecisionReport report))
+                {
+                    Debug.Log(report.ToDebugString());
+                }
+
             }
+
+
+            if (logUtility)
+            {
+                _nextUtilityLogAt = Time.time + config.UtilityLogInterval;
+            }
+
         }
 
         private bool AddTeamSnapshots(IReadOnlyList<PlayerModel> players, List<BotPlayerSnapshot> output)
@@ -236,7 +295,20 @@ namespace KickOffRivals.AI.Composition
                     return false;
                 }
 
-                output.Add(new BotPlayerSnapshot(player.Id, player.Side, ToFieldPosition(actor.transform.position)));
+
+                FieldPosition currentPosition = ToFieldPosition(actor.transform.position);
+
+                FieldPosition velocity = default;
+
+                float elapsed = Time.time - _previousSnapshotTime;
+
+                if (_previousSnapshotTime >= 0f && elapsed > 0.0001f && _previousPositions.TryGetValue(player.Id, out FieldPosition previousPosition))
+                {
+                    velocity = new FieldPosition((currentPosition.X - previousPosition.X) / elapsed, (currentPosition.Z - previousPosition.Z) / elapsed);
+                }
+
+                output.Add(new BotPlayerSnapshot(player.Id, player.Side, currentPosition, velocity));
+
             }
 
             return true;
@@ -318,6 +390,8 @@ namespace KickOffRivals.AI.Composition
 
             }
 
+            bot.Metrics.RecordAttempt(decision.Action, success);
+
             bot.NextActionAt = now + (success ? _settings.ActionInterval : _settings.DecisionInterval);
         }
 
@@ -344,6 +418,14 @@ namespace KickOffRivals.AI.Composition
 
         private void OnDestroy()
         {
+            foreach (RuntimeBot bot in _bots.Values)
+            {
+                if (bot.Metrics != null)
+                {
+                    Debug.Log("[W10 Metrics] " + bot.Metrics.CreateSummary(bot.PlayerId));
+                }
+            }
+
             _bots.Clear();
             _initialized = false;
         }

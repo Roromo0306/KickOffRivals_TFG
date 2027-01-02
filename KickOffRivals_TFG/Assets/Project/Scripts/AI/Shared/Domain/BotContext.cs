@@ -10,11 +10,14 @@ namespace KickOffRivals.AI.Domain
         public TeamSide Side { get; }
         public FieldPosition Position { get; }
 
-        public BotPlayerSnapshot(int id, TeamSide side, FieldPosition position)
+        public FieldPosition Velocity { get; }
+
+        public BotPlayerSnapshot(int id, TeamSide side, FieldPosition position, FieldPosition velocity = default)
         {
             Id = id;
             Side = side;
             Position = position;
+            Velocity = velocity;
         }
 
     }
@@ -29,8 +32,10 @@ namespace KickOffRivals.AI.Domain
         public FieldPosition BallPosition { get; }
         public FieldPosition OwnGoal { get; }
         public FieldPosition OpponentGoal { get; }
+        public bool CanUseBallActions { get; }
+        public bool CanTackle { get; }
 
-        public BotContext(BotPlayerSnapshot self, IReadOnlyList<BotPlayerSnapshot> players, int humanPlayerId, int teamIndex, int? ballOwnerId, FieldPosition ballPosition, FieldPosition ownGoal, FieldPosition opponentGoal)
+        public BotContext(BotPlayerSnapshot self, IReadOnlyList<BotPlayerSnapshot> players, int humanPlayerId, int teamIndex, int? ballOwnerId, FieldPosition ballPosition, FieldPosition ownGoal, FieldPosition opponentGoal, bool canUseBallActions = true, bool canTackle = true)
         {
             Self = self;
             Players = players;
@@ -40,6 +45,8 @@ namespace KickOffRivals.AI.Domain
             BallPosition = ballPosition;
             OwnGoal = ownGoal;
             OpponentGoal = opponentGoal;
+            CanUseBallActions = canUseBallActions;
+            CanTackle = canTackle;
         }
 
         public bool TryGetPlayer(int playerId, out BotPlayerSnapshot player)

@@ -51,6 +51,15 @@ namespace KickOffRivals.AI.Application
             _cooldownMultiplier = multiplier;
         }
 
+        public bool IsReady(int playerId, float now)
+        {
+            if(playerId <= 0 || now <= 0 || float.IsNaN(now) || float.IsInfinity(now)) 
+            {
+                return false;
+            }
+
+            return !_readyAt.TryGetValue(playerId, out float readyAt) || now >= readyAt;
+        }
 
         public bool TryStart(int playerId, float distance, float now)
         {
