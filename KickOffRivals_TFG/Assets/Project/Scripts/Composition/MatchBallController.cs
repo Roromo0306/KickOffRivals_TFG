@@ -6,6 +6,8 @@ using KickOffRivals.Application.FSM;
 using KickOffRivals.Application.Services;
 using KickOffRivals.Domain.Models;
 using KickOffRivals.Infrastructure.Unity;
+using KickOffRivals.AI.Application;
+
 
 namespace KickOffRivals.Composition
 {
@@ -61,6 +63,10 @@ namespace KickOffRivals.Composition
         private TackleService _tackles;
         private TackleRules _tackleRules;
         private FieldBounds _fieldBounds;
+        private IMatchService _botMatchService;
+        private BallService _botBallService;
+        private BotTackleService _botTackleService;
+
 
         private MatchPhaseMachine _phase;
         private IReadOnlyDictionary<int, PlayerMotor> _actors;
@@ -422,6 +428,136 @@ namespace KickOffRivals.Composition
 
             return true;
         }
+
+        public bool TryBotShoot(
+            int botId,
+            Vector3 worldDirection)
+        {
+            if (!_initialized ||
+                _botMatchService?.CurrentMatch == null ||
+                _botMatchService.CurrentMatch.Ball.OwnerPlayerId != botId ||
+                !_actors.ContainsKey(botId) ||
+                worldDirection.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            return ExecuteShoot(
+                botId,
+                worldDirection.normalized);
+        }
+
+
+        public bool TryBotTackle(
+            int attackerId,
+            int victimId)
+        {
+            if (!_initialized ||
+                _botMatchService?.CurrentMatch == null ||
+                _botBallService == null ||
+                _botTackleService == null ||
+                attackerId == victimId)
+            {
+                return false;
+            }
+
+            MatchModel match =
+                _botMatchService.CurrentMatch;
+
+            // Solo se puede robar al propietario actual.
+            if (match.Ball.OwnerPlayerId != victimId)
+                return false;
+
+            if (!_actors.TryGetValue(
+                attackerId, out PlayerMotor attacker) ||
+                !_actors.TryGetValue(
+                victimId, out PlayerMotor victim))
+            {
+                return false;
+            }
+
+            // Los dos jugadores deben ser rivales.
+            bool attackerIsHome = false;
+            bool victimIsHome = false;
+
+            foreach (PlayerModel player in match.Home.Players)
+            {
+                if (player.Id == attackerId)
+                    attackerIsHome = true;
+
+                if (player.Id == victimId)
+                    victimIsHome = true;
+            }
+
+            if (attackerIsHome == victimIsHome)
+                return false;
+
+            Vector3 direction =
+                victim.transform.position -
+                attacker.transform.position;
+
+            direction.y = 0f;
+
+            float distance = direction.magnitude;
+
+            if (distance < 0.001f)
+                return false;
+
+            // El rival debe estar delante del bot.
+            float forwardDot = Vector3.Dot(
+                attacker.transform.forward,
+                direction / distance);
+
+            if (forwardDot < 0.25f)
+                return false;
+
+            if (!_botTackleService.TryStart(
+                attackerId,
+                distance,
+                Time.time))
+            {
+                return false;
+            }
+
+            if (!_botBallService.TryStealPossesion(
+                attackerId,
+                victimId))
+            {
+                return false;
+            }
+
+            // Sincronizar la representacion del balon
+            // con el nuevo propietario.
+            _ball.Follow(attacker.transform);
+
+            _abilityBridge?.NotifySuccessfulTackle(
+                attackerId,
+                Time.time);
+
+            NotifyChanged();
+
+            return true;
+        }
+
+
+        public bool TryBotPass(
+            int botId,
+            Vector3 worldDirection)
+        {
+            if (!_initialized ||
+                _botMatchService?.CurrentMatch == null ||
+                _botMatchService.CurrentMatch.Ball.OwnerPlayerId != botId ||
+                !_actors.ContainsKey(botId) ||
+                worldDirection.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            return ExecutePass(
+                botId,
+                worldDirection.normalized);
+        }
+
 
         // SHOOT normal.
         public bool TryShoot()
@@ -849,6 +985,35 @@ namespace KickOffRivals.Composition
 
             NotifyChanged();
         }
+
+        public void ConfigureBotActions(
+            IMatchService matchService,
+            float tackleRange,
+            float tackleCooldown)
+        {
+            _botMatchService = matchService;
+
+            // Utiliza el mismo modelo de partido.
+            // No crea un segundo balon.
+            _botBallService = new BallService(matchService);
+
+            _botTackleService = new BotTackleService(
+                tackleRange,
+                tackleCooldown);
+        }
+
+
+        public void SetBotTackleCooldownMultiplier(
+            float multiplier)
+        {
+            if (_botTackleService == null)
+                return;
+
+            _botTackleService.SetCooldownMultiplier(
+                multiplier,
+                Time.time);
+        }
+
 
 
 #if UNITY_EDITOR

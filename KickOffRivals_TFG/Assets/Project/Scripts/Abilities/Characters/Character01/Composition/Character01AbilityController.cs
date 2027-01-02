@@ -153,11 +153,6 @@ namespace KickOffRivals.Composition
                 actor.SetAbilitySpeedMultiplier(multiplier);
             }
 
-            if (!IsUltimateActive)
-            {
-                zoneView.Hide();
-            }
-
             // Actualizar los valores visibles del HUD.
             if (now >= _nextUiRefresh)
             {

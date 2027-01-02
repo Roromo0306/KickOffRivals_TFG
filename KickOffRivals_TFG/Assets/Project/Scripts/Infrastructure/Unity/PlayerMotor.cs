@@ -16,6 +16,8 @@ namespace KickOffRivals.Infrastructure.Unity
         private IInputReader _input;
         private MovementService _movementService;
         private float _abilitySpeedMultiplier = 1f;
+        public float AbilitySpeedMultiplier => _abilitySpeedMultiplier;
+
 
         private void Awake()
         {

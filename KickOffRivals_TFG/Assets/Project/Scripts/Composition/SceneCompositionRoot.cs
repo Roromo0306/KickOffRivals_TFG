@@ -2,6 +2,8 @@ using UnityEngine;
 using KickOffRivals.Application.Services;
 using KickOffRivals.Presentation.ViewModels;
 using KickOffRivals.Presentation.Views;
+using KickOffRivals.AI.Composition;
+
 
 namespace KickOffRivals.Composition
 {
@@ -17,6 +19,8 @@ namespace KickOffRivals.Composition
         [SerializeField] private MatchSessionController matchSessionController;
 
         [SerializeField] private Character01AbilityController character01AbilityController;
+        [SerializeField] private MatchBotAIController matchBotAIController;
+
 
 
         private bool _initialized;
@@ -81,6 +85,16 @@ namespace KickOffRivals.Composition
             }
 
             _initialized = true;
+
+            character01AbilityController.Initialize(matchService, matchSceneInstaller);
+
+
+            if (matchBotAIController == null || !matchBotAIController.Initialize(matchService, matchSceneInstaller))
+            {
+                Debug.LogError("W08: no se pudo inicializar la IA.");
+                return;
+            }
+
         }
     }
 }

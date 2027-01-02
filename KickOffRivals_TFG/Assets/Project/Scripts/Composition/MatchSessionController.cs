@@ -110,6 +110,13 @@ namespace KickOffRivals.Composition
 
             ballController.SetTackleCooldownMultiplier(_rushApplied ? matchConfig.FinalRushCooldownMultiplier : 1f);
 
+
+            ballController.SetBotTackleCooldownMultiplier(
+                _rushApplied
+                    ? matchConfig.FinalRushCooldownMultiplier
+                    : 1f);
+
+
             if (character01AbilityController != null)
             {
                 character01AbilityController.SetCooldownMultiplier(
