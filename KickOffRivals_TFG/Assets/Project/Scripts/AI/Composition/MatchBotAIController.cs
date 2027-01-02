@@ -302,9 +302,19 @@ namespace KickOffRivals.AI.Composition
                     }
                     break;
 
+
                 case BotActionType.Tackle:
+                    // Orientarse hacia el rival antes de la entrada.
+                    if (aim.sqrMagnitude > 0.001f)
+                    {
+                        Quaternion targetRotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
+
+                        actorTransform.rotation = Quaternion.RotateTowards(actorTransform.rotation, targetRotation, _settings.TurningSpeed * Time.deltaTime);
+                    }
+
                     success = ballController.TryBotTackle(bot.PlayerId, decision.TargetPlayerId);
                     break;
+
             }
 
             bot.NextActionAt = now + (success ? _settings.ActionInterval : _settings.DecisionInterval);

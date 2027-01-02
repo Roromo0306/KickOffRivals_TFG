@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83352385e69c04c40927d57e26a6e5df, type: 3}
+  m_Name: BotAIConfig
+  m_EditorClassIdentifier: 
+  decisionInterval: 0.25
+  actionInterval: 1
+  stopDistance: 0.4
+  turningSpeed: 600
+  shootingRange: 7
+  pressureRange: 2.3
+  passingRange: 9
+  tackleRange: 1.35
+  tackleCooldown: 2.2
+  supportLead: 2.5
+  supportLateral: 2.1
+  defenseAdvance: 3.2
+  showDebugLines: 1
